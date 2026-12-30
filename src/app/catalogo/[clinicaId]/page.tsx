@@ -187,13 +187,13 @@ export default async function CatalogoPage(props: {
         ) : (
           <div className="mt-10">
             <nav aria-label="Seções da vitrine" className="flex gap-2 overflow-x-auto border-b border-[#DCE4DE] pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <VitrineTab
+              {totalDestaques ? <VitrineTab
                 href={hrefVitrine(params.clinicaId, 'destaques')}
                 ativo={vista === 'destaques'}
                 label="Destaques"
                 quantidade={totalDestaques}
                 icon={<Sparkles className="h-4 w-4" />}
-              />
+              /> : null}
               <VitrineTab
                 href={hrefVitrine(params.clinicaId, 'todos')}
                 ativo={vista === 'todos'}
@@ -237,7 +237,7 @@ export default async function CatalogoPage(props: {
             </div>
 
             {produtosVisiveis.length ? (
-              <div className="mt-5 grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
+              <div className="mt-5 grid gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
                 {produtosVisiveis.map((produto: Produto) => (
                   <CatalogoProdutoCard
                     key={produto.id}
