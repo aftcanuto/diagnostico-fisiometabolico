@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { calcFFMI, imc, massaMagra, mediaDobra, percentualGorduraJP7, rcq } from '../src/lib/calculations/antropometria';
 import { classificaVO2, scoreVO2, zonasTreinamento } from '../src/lib/calculations/cardio';
 import { calculateFriendComparison, friendComparisonFromAssessment, normalizeFriendModality } from '../src/lib/calculations/friend';
-import { classificarWells, scoreFlexibilidade } from '../src/lib/calculations/flexibilidade';
+import { assimetriaLunge, classificarLungeDistancia, classificarLungeGraus, classificarWells, diferencaLungeGraus, scoreFlexibilidade } from '../src/lib/calculations/flexibilidade';
 import { assimetria, forcaRelativa } from '../src/lib/calculations/forca';
-import { calcularRML } from '../src/lib/calculations/rml';
+import { assimetriaHeelRaise, calcularRML, classificarHeelRaise, referenciaHeelRaise } from '../src/lib/calculations/rml';
 import { scoreComposicaoCorporal } from '../src/lib/scores';
-import { classificarComposicaoCorporal, composicaoOficialParaIA, percentualGorduraAntropometria } from '../src/lib/bodyComposition';
+import { classificarComposicaoCorporal, composicaoOficialParaIA, imcParaComposicao, percentualGorduraAntropometria, resolverPercentualGordura } from '../src/lib/bodyComposition';
 import { classifySomatotype } from '../src/lib/anthropometry/formulas';
 
 assert.equal(imc(76, 170), 26.3);
@@ -64,6 +64,23 @@ assert.deepEqual(classificarWells(22, 'M', 46), {
   percentil: 'Faixa ACSM',
 });
 assert.equal(scoreFlexibilidade(22, 'M', 46), 54);
+assert.equal(classificarLungeDistancia(10, 'M', 45), 'Normal');
+assert.equal(classificarLungeDistancia(5, 'F', 65), 'Baixo');
+assert.equal(classificarLungeGraus(35), 'Mobilidade reduzida no critério operacional');
+assert.equal(classificarLungeGraus(35.1), 'Acima do critério operacional');
+assert.equal(classificarLungeGraus(null), null);
+assert.equal(diferencaLungeGraus(40, 38.5), 1.5);
+assert.equal(assimetriaLunge(40, 38), 5);
+assert.equal(assimetriaLunge(40, null), null);
+
+const heelRef = referenciaHeelRaise('M', 46, 'D');
+assert.deepEqual(heelRef, { mediana: 25.8, minimo: 8.8, maximo: 42.7 });
+assert.equal(classificarHeelRaise(25, heelRef), 'Dentro do intervalo de referência');
+assert.equal(classificarHeelRaise(8, heelRef), 'Abaixo do intervalo de referência');
+assert.equal(classificarHeelRaise(43, heelRef), 'Acima do intervalo de referência');
+assert.equal(classificarHeelRaise(null, heelRef), null);
+assert.equal(assimetriaHeelRaise(30, 24), 20);
+assert.equal(assimetriaHeelRaise(30, null), null);
 
 assert.equal(forcaRelativa(38, 76), 0.5);
 assert.equal(assimetria(38, 35), 7.89);
@@ -72,6 +89,12 @@ assert.equal(scoreComposicaoCorporal({ pctGordura:null, imc:null, sexo:'M' }), n
 assert.equal(scoreComposicaoCorporal({ pctGordura:null, imc:23, sexo:'M' }), 100);
 assert.equal(scoreComposicaoCorporal({ pctGordura:20, imc:null, sexo:'M' }), 88);
 assert.equal(scoreComposicaoCorporal({ pctGordura:20, imc:23, sexo:'M' }), 92);
+const antSemBio = { peso: '75.2', estatura: 181, percentual_gordura: 20 };
+assert.equal(imcParaComposicao(antSemBio, null), 23);
+const gorduraSemBio = resolverPercentualGordura({ fonte_gordura_relatorio: 'bioimpedancia' }, antSemBio, null);
+assert.equal(gorduraSemBio.fonte, 'antropometria');
+assert.equal(scoreComposicaoCorporal({ pctGordura: gorduraSemBio.valor, imc: imcParaComposicao(antSemBio, null), sexo: 'M' }), 92);
+assert.equal(imcParaComposicao({ peso: 75, estatura: 0 }, null), null);
 
 const rml = calcularRML({
   categoria: 'jovem_ativo',

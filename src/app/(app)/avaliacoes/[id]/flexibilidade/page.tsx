@@ -8,7 +8,7 @@ import { SaveIndicator } from '@/components/ui/SaveIndicator';
 import { buscarModulo, upsertModulo } from '@/lib/modulos';
 import { useAutoSave } from '@/lib/useAutoSave';
 import { createClient } from '@/lib/supabase/client';
-import { classificarWells } from '@/lib/calculations/flexibilidade';
+import { assimetriaLunge, classificarLungeGraus, diferencaLungeGraus, classificarWells } from '@/lib/calculations/flexibilidade';
 import { calcIdade } from '@/lib/calculations/antropometria';
 import { buildSteps } from '@/lib/steps';
 
@@ -23,6 +23,10 @@ export default function FlexibilidadePage(props: { params: Promise<{ id: string 
     tentativa_3: '' as string,
     melhor_resultado: null as number | null,
     classificacao: '' as string,
+    lunge_dir_cm: '',
+    lunge_esq_cm: '',
+    lunge_dir_graus: '',
+    lunge_esq_graus: '',
     testes_adicionais: [] as any[],
     observacoes: '',
   });
@@ -54,6 +58,10 @@ export default function FlexibilidadePage(props: { params: Promise<{ id: string 
       tentativa_3: dados.tentativa_3?.toString() ?? '',
       melhor_resultado: dados.melhor_resultado,
       classificacao: dados.classificacao ?? '',
+      lunge_dir_cm: dados.lunge_dir_cm?.toString() ?? '',
+      lunge_esq_cm: dados.lunge_esq_cm?.toString() ?? '',
+      lunge_dir_graus: dados.lunge_dir_graus?.toString() ?? '',
+      lunge_esq_graus: dados.lunge_esq_graus?.toString() ?? '',
       testes_adicionais: dados.testes_adicionais ?? [],
       observacoes: dados.observacoes ?? '',
     }));
@@ -67,6 +75,10 @@ export default function FlexibilidadePage(props: { params: Promise<{ id: string 
     const melhor = vals.length ? Math.max(...vals) : null;
 
     let classificacao = '';
+    const lungeDir = v.lunge_dir_cm === '' ? null : Number(v.lunge_dir_cm);
+    const lungeEsq = v.lunge_esq_cm === '' ? null : Number(v.lunge_esq_cm);
+    const lungeDirGraus = v.lunge_dir_graus === '' ? null : Number(v.lunge_dir_graus);
+    const lungeEsqGraus = v.lunge_esq_graus === '' ? null : Number(v.lunge_esq_graus);
     if (melhor != null && aval?.pacientes) {
       const idade = calcIdade(aval.pacientes.data_nascimento);
       const result = classificarWells(melhor, aval.pacientes.sexo, idade);
@@ -76,6 +88,14 @@ export default function FlexibilidadePage(props: { params: Promise<{ id: string 
     return upsertModulo('flexibilidade', params.id, {
       tentativa_1: t1, tentativa_2: t2, tentativa_3: t3,
       melhor_resultado: melhor, classificacao,
+      lunge_dir_cm: lungeDir,
+      lunge_esq_cm: lungeEsq,
+      lunge_dir_graus: lungeDirGraus,
+      lunge_esq_graus: lungeEsqGraus,
+      lunge_dir_classificacao: classificarLungeGraus(lungeDirGraus),
+      lunge_esq_classificacao: classificarLungeGraus(lungeEsqGraus),
+      lunge_diferenca_graus: diferencaLungeGraus(lungeDirGraus, lungeEsqGraus),
+      lunge_assimetria_pct: assimetriaLunge(lungeDirGraus, lungeEsqGraus),
       testes_adicionais: v.testes_adicionais,
       observacoes: v.observacoes,
     });
@@ -88,6 +108,18 @@ export default function FlexibilidadePage(props: { params: Promise<{ id: string 
     if (!aval?.pacientes || !form.melhor_resultado) return null;
     const idade = calcIdade(aval.pacientes.data_nascimento);
     return classificarWells(form.melhor_resultado, aval.pacientes.sexo, idade);
+  })();
+
+  const lungeAtual = (() => {
+    if (!aval?.pacientes) return null;
+    const direito = form.lunge_dir_graus === '' ? null : Number(form.lunge_dir_graus);
+    const esquerdo = form.lunge_esq_graus === '' ? null : Number(form.lunge_esq_graus);
+    return {
+      direito: classificarLungeGraus(direito),
+      esquerdo: classificarLungeGraus(esquerdo),
+      diferenca: diferencaLungeGraus(direito, esquerdo),
+      assimetria: assimetriaLunge(direito, esquerdo),
+    };
   })();
 
   if (!aval) return <p className="text-slate-500">Carregando…</p>;
@@ -146,6 +178,45 @@ export default function FlexibilidadePage(props: { params: Promise<{ id: string 
                 </div>
               </div>
             )}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>Lunge Test — mobilidade do tornozelo</CardTitle></CardHeader>
+          <CardBody className="space-y-4">
+            <p className="text-sm text-slate-500">
+              Teste de avanço com carga (Weight-Bearing Lunge Test). Mantenha o calcanhar apoiado,
+              encoste o joelho na parede e registre o ângulo da tíbia em relação à vertical com o inclinômetro.
+              A distância entre o hálux e a parede pode ser registrada como medida complementar.
+            </p>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Lado direito (graus)">
+                <Input type="number" min="0" max="90" step="0.1" value={form.lunge_dir_graus} onChange={upd('lunge_dir_graus')} placeholder="ex: 40,0" />
+              </Field>
+              <Field label="Lado esquerdo (graus)">
+                <Input type="number" min="0" max="90" step="0.1" value={form.lunge_esq_graus} onChange={upd('lunge_esq_graus')} placeholder="ex: 38,5" />
+              </Field>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Distância hálux-parede direita (cm, opcional)">
+                <Input type="number" min="0" step="0.1" value={form.lunge_dir_cm} onChange={upd('lunge_dir_cm')} placeholder="ex: 12,0" />
+              </Field>
+              <Field label="Distância hálux-parede esquerda (cm, opcional)">
+                <Input type="number" min="0" step="0.1" value={form.lunge_esq_cm} onChange={upd('lunge_esq_cm')} placeholder="ex: 11,5" />
+              </Field>
+            </div>
+            <p className="text-xs text-slate-500">
+              Registre a posição real do hálux em relação à parede. Ela pode ficar, por exemplo, entre 10 e 15 cm;
+              esse intervalo não substitui a medida angular nem funciona isoladamente como corte clínico.
+            </p>
+            {(lungeAtual?.direito || lungeAtual?.esquerdo) && (
+              <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3">
+                <div><div className="text-xs text-slate-500">Direito</div><div className="font-semibold text-slate-800">{lungeAtual.direito ?? '—'}</div></div>
+                <div><div className="text-xs text-slate-500">Esquerdo</div><div className="font-semibold text-slate-800">{lungeAtual.esquerdo ?? '—'}</div></div>
+                <div><div className="text-xs text-slate-500">Diferença bilateral</div><div className="font-semibold text-slate-800">{lungeAtual.diferenca == null ? '—' : `${lungeAtual.diferenca}° (${lungeAtual.assimetria}%)`}</div></div>
+              </div>
+            )}
+            <p className="text-xs text-slate-500">O valor angular depende da posição do inclinômetro. O critério de 35° é operacional e não diagnóstico. A distância em centímetros permanece complementar e não é convertida automaticamente em graus.</p>
           </CardBody>
         </Card>
 

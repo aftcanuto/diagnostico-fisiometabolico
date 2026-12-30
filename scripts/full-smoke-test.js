@@ -312,18 +312,28 @@ function main() {
     analisesIA: { termografia: iaMock('termografia') },
   });
   fs.writeFileSync(path.resolve('preview-laudo-termografia-isolada.html'), termografiaIsolada, 'utf8');
-  assert(termografiaIsolada.includes('class="cover-module">Termografia funcional</div>'), 'Capa isolada deveria identificar Termografia funcional');
+  assert(termografiaIsolada.includes('Relatório de<br>avaliação<br>fisiometabólica'), 'Capa deve manter o título institucional do modelo aprovado');
   assert(!termografiaIsolada.includes('Resultado global</div>'), 'Laudo isolado nao deve mostrar resultado global vazio');
   assert(!termografiaIsolada.includes('Score 0-100 da posturografia'), 'Laudo isolado nao deve mostrar scores de modulos ausentes');
-  assert(!termografiaIsolada.includes('Resumo da Avaliação'), 'Laudo isolado sem score nao deve gerar pagina de resumo');
+  assert(termografiaIsolada.includes('Seu retrato de saúde e desempenho'), 'Resumo deve permanecer no laudo mesmo sem scores disponíveis');
   assert(termografiaIsolada.includes('10.1016/j.jtherbio.2017.07.006'), 'Laudo termografico sem referencia TISEM');
-  assert(termografiaIsolada.includes('class="termografia-complementares-grid" style="display:grid;grid-template-columns:repeat(4,1fr)'), 'Imagens complementares da termografia devem usar quatro colunas no laudo');
+  assert(termografiaIsolada.includes('Vistas complementares'), 'Imagens complementares da termografia devem ser preservadas no novo laudo');
 
   const laudo = checkTextFile('preview-laudo-full-smoke.html', [
-    ...Object.values(nomesRelatorio).filter(nome => nome !== 'Anamnese'),
+    'Dados vitais e corporais',
+    'Bioimpedância',
+    'Posturografia',
+    'Termografia',
+    'Antropometria',
+    'Jump Test',
+    'Flexibilidade',
+    'Força',
+    'Resistência muscular',
+    'Cardiorrespiratório',
+    'Biomecânica da corrida',
+    'Conclusão clínica',
     'Análise clínica',
     'Ver vídeo',
-    'Evolução longitudinal',
     'A avaliação integrada indica condição funcional global favorável',
   ]);
   const dashboardCliente = checkTextFile('preview-dashboard-cliente.html', [
@@ -349,20 +359,27 @@ function main() {
   assert(!laudo.includes('Analise em versao PDF/paciente simulada para anamnese.'), 'Laudo nao deve publicar analise individual de anamnese');
   assert(!laudo.includes('<h2 class="mod-title">Anamnese</h2>'), 'Laudo nao deve publicar pagina de anamnese');
   assert(!laudo.includes('A interpretacao final deve considerar os demais modulos e o contexto clinico'), 'Laudo nao deve publicar a frase removida do resumo antropometrico');
-  assert(laudo.includes('data-tissue-total="100"'), 'Dashboard antropometrico deve apresentar fracionamento tecidual fechado em 100%');
+  assert(laudo.includes('Composição corporal estimada'), 'Resumo antropometrico deve apresentar o fracionamento tecidual');
   assert(!laudo.includes('data-dashboard-somatochart="true"'), 'Somatocarta nao deve duplicar o dashboard antropometrico');
-  assert(laudo.includes('Somatocarta Heath-Carter'), 'Somatocarta deve permanecer no detalhamento antropometrico');
-  assert(laudo.includes('data-jump-dashboard="true"'), 'Jump Test deve iniciar com resumo visual');
+  assert(laudo.includes('Somatocarta') && laudo.includes('Somatotipo'), 'Somatocarta deve permanecer no detalhamento antropometrico');
+  assert(laudo.includes('Melhores saltos') && laudo.includes('Tentativas por protocolo'), 'Jump Test deve iniciar com resumo visual');
   assert(!laudo.includes('Sem referencia cientifica compativel selecionada'), 'Jump Test nao deve publicar aviso de referencia nao selecionada');
   for (const introduction of [
-    'A bioimpedancia estima a distribuicao corporal',
-    'Os testes de salto avaliam potencia',
-    'A dinamometria quantifica a capacidade de produzir forca',
-    'O teste cardiorrespiratorio avalia a resposta ao esforco',
-    'A analise cinematica 2D observa angulos',
+    'A bioimpedância estima a distribuição corporal',
+    'Os testes de salto avaliam potência',
+    'A dinamometria quantifica a capacidade de produzir força',
+    'O teste cardiorrespiratório avalia a resposta ao esforço',
+    'A análise cinemática 2D observa ângulos',
   ]) assert(laudo.includes(introduction), `Introducao de modulo ausente: ${introduction}`);
   assert(!dashboardCliente.includes('Índice MedFit'), 'Portal do paciente nao deve publicar rotulo Indice MedFit');
   assert(!dashboardClinico.includes('Índice MedFit'), 'Painel clinico nao deve publicar rotulo Indice MedFit');
+  for (const marker of ['Lunge Test bilateral', '40.2', 'Hálux-parede direito', 'Single-Leg Heel-Rise Test', 'Heel-Rise direito']) {
+    assert(laudo.includes(marker), `Laudo sem resultado novo de mobilidade/RML: ${marker}`);
+  }
+  for (const marker of ['Lunge Test', 'Heel-Rise direito']) {
+    assert(dashboardCliente.includes(marker), `Portal sem resultado novo: ${marker}`);
+    assert(dashboardClinico.includes(marker), `Painel clinico sem resultado novo: ${marker}`);
+  }
 
   const modulosComAnalise = tipos.filter(tipo => !['anamnese', 'conclusao_global', 'evolucao'].includes(tipo));
   const aiBlockCount = (laudo.match(/data-analysis-block="true"/g) ?? []).length;
@@ -373,44 +390,88 @@ function main() {
     const ocorrencias = laudo.split(texto).length - 1;
     assert(ocorrencias === 1, `${tipo}: analise deveria aparecer uma unica vez; encontrou ${ocorrencias}`);
   }
-  assert(laudo.indexOf('Analise em versao PDF/paciente simulada para antropometria.') > laudo.indexOf('Conclusao profissional'),
-    'Antropometria: analise deve aparecer depois de todos os resultados e da conclusao profissional');
-  assert(laudo.indexOf('Analise em versao PDF/paciente simulada para biomecanica_corrida.') > laudo.indexOf('Gráficos cinemáticos'),
-    'Biomecanica: analise deve aparecer depois da ultima pagina de resultados do modulo');
+  assert(laudo.indexOf('Analise em versao PDF/paciente simulada para antropometria.') > laudo.indexOf('Contexto da coleta'),
+    'Antropometria: analise deve aparecer depois de todos os resultados e do contexto da coleta');
+  assert(!laudo.includes('Achados e recomendações da corrida'),
+    'Biomecanica: a pagina separada de achados e recomendacoes deve ser omitida');
+  const inicioPosturografia = laudo.indexOf('data-page-key="posture"');
+  const fimPosturografia = laudo.indexOf('data-page-key=', inicioPosturografia + 20);
+  const paginaPosturografia = laudo.slice(inicioPosturografia, fimPosturografia);
+  assert(!paginaPosturografia.includes('Achados posturais') && !paginaPosturografia.includes('Leve anteriorização de cabeça e tendência à anteversão pélvica.'),
+    'Posturografia: achados estruturados e observacoes livres devem ficar somente na analise clinica');
+  assert(laudo.includes('class="body-composition-layout"') && laudo.includes('width:48mm;height:76mm'),
+    'Resumo corporal deve exibir a silhueta ampliada');
+  assert(laudo.indexOf('Analise em versao PDF/paciente simulada para biomecanica_corrida.') > laudo.indexOf('Plano posterior'),
+    'Biomecanica: analise deve aparecer depois das reguas dos dois planos');
+  assert((laudo.match(/data-page-key="biomech-rulers"/g) ?? []).length === 1,
+    'Biomecanica: reguas dos planos sagital e posterior devem compartilhar uma pagina');
   assert(laudo.includes('Conclusão clínica') || laudo.includes('Conclusao clinica'), 'Laudo deveria incluir a conclusão clínica integrada');
+  const paginasConclusao = (laudo.match(/data-page-key="conclusion-/g) ?? []).length;
+  assert(paginasConclusao >= 1 && paginasConclusao <= 2,
+    'Conclusao clinica deve ocupar uma ou duas paginas');
+  assert(!laudo.includes('clinical-conclusion-text cols-'),
+    'Conclusao clinica nao deve dividir o texto em colunas');
+  assert(laudo.includes('Paragrafo integrado 18.'),
+    'Conclusao clinica deve preservar todo o texto recebido');
+  assert(!laudo.includes('Pontos fortes') && !laudo.includes('Pontos de atenção'),
+    'Conclusao clinica nao deve repetir cards automaticos de pontos fortes e atencao');
+  assert(!laudo.includes('Capacidade aeróbica, sinais vitais e composição corporal') && !laudo.includes('Força, resistência, salto, mobilidade, postura e recuperação'),
+    'Conclusao clinica nao deve ser dividida por grupos de modulos');
   assert(!laudo.includes('Idade metabólica'), 'Laudo nao deve exibir idade metabolica na bioimpedancia');
   assert(laudo.includes('Gordura visceral'), 'Laudo deve exibir gordura visceral na bioimpedancia');
-  assert(laudo.includes('Indicadores de saude e proporcionalidade'), 'Dashboard antropometrico deve exibir indicadores de saude');
+  assert(laudo.includes('Indicadores de saúde e proporcionalidade'), 'Dashboard antropometrico deve exibir indicadores de saude');
   assert(laudo.includes('Composição corporal'), 'Resumo corporal deve agrupar a composicao antropometrica');
   assert(laudo.includes('Indicadores de saúde'), 'Resumo corporal deve agrupar os indicadores de saude');
   assert(laudo.includes('Índice de conicidade'), 'Resumo corporal deve exibir a conicidade');
+  assert(/Índice de conicidade<\/td>\s*<td[^>]*>1,03<\/td>/.test(laudo),
+    'Resumo corporal deve exibir o valor calculado do indice de conicidade');
   assert(laudo.includes('Massa livre de gordura'), 'Resumo corporal deve exibir massa livre de gordura');
-  assert(laudo.includes('representar melhor o volume muscular'), 'Perimetros corrigidos devem ter explicacao orientada ao paciente');
-  assert(laudo.includes('text-align:justify'), 'Analises extensas devem usar alinhamento justificado');
+  assert(/Idade<\/td>\s*<td[^>]*>36 anos<\/td>/.test(laudo),
+    'Somatotipo deve exibir a idade usada no calculo');
+  assert(/EUR altura[^<]*<\/div>/.test(laudo) && laudo.includes('1,09'),
+    'Resumo do Jump Test deve exibir o EUR calculado');
+  assert(laudo.includes('VO₂ previsto: 32,2 ml/kg/min.') && laudo.includes('Percentual do previsto: 128%.'),
+    'Comparacao FRIEND deve exibir os valores calculados sem zeros artificiais');
+  assert(laudo.includes('representar a muscularidade dos segmentos'), 'Perimetros corrigidos devem ter explicacao orientada ao paciente');
+  assert(laudo.includes('.box p{margin-bottom:1.6mm;font-size:9pt;text-align:left}'), 'Analises devem seguir o alinhamento à esquerda do modelo aprovado');
   assert(!laudo.includes('O componente residual completa a massa corporal'), 'Laudo nao deve exibir explicacao tecnica do componente residual');
-  assert(laudo.indexOf('A avaliação integrada indica condição funcional global favorável') < laudo.indexOf('Referências bibliográficas'),
+  assert(laudo.indexOf('A avaliação integrada indica condição funcional global favorável') < laudo.lastIndexOf('Referências bibliográficas'),
     'Conclusao integrada deve aparecer antes das referencias bibliograficas');
-  const inicioProtocolos = laudo.indexOf('Protocolos utilizados');
-  const inicioReferencias = laudo.indexOf('Referências bibliográficas');
+  const inicioProtocolos = laudo.lastIndexOf('Protocolos utilizados');
+  const inicioReferencias = laudo.indexOf('Referências bibliográficas', inicioProtocolos);
   const protocolos = laudo.slice(inicioProtocolos, inicioReferencias);
   const ordemProtocolos = [
     'Sinais vitais', 'Bioimpedância', 'Posturografia', 'Termografia funcional',
-    'Antropometria', 'Jump Test', 'Flexibilidade', 'Dinamometria isométrica',
-    'Resistência muscular localizada', 'Cardiorrespiratório', 'Biomecânica da corrida',
+    'Antropometria', 'Jump Test', 'Flexibilidade', 'Força',
+    'RML', 'Cardiorrespiratório', 'Biomecânica da corrida',
   ];
   for (let i = 1; i < ordemProtocolos.length; i++) {
     assert(protocolos.indexOf(ordemProtocolos[i - 1]) < protocolos.indexOf(ordemProtocolos[i]),
       `Protocolos fora da ordem de execução: ${ordemProtocolos[i - 1]} / ${ordemProtocolos[i]}`);
   }
   assert(protocolos.includes('Protocolo ISAK.'), 'Antropometria deve citar apenas o protocolo ISAK');
-  assert(protocolos.includes('VJ, SJ e CMJ.'), 'Jump Test deve citar VJ, SJ e CMJ');
+  assert(protocolos.includes('VJ, SJ, CMJ e DJ.'), 'Jump Test deve citar os protocolos realizados');
   assert(protocolos.includes('Joe Friel'), 'Cardiorrespiratório deve citar zonas de Joe Friel');
   assert(protocolos.includes('Análise cinemática 2D da corrida.'), 'Biomecânica deve citar análise cinemática');
+  const profissionalPos = protocolos.indexOf('Profissional responsável');
+  const avaliadoPos = protocolos.indexOf('Avaliado');
+  const frasePos = protocolos.indexOf('O que não pode ser medido');
+  assert(profissionalPos > 0 && avaliadoPos > profissionalPos && frasePos > avaliadoPos,
+    'Identificacao do profissional e do avaliado deve ficar entre os protocolos e a frase final');
+  assert(protocolos.includes('Contato da clínica') && protocolos.includes('@'),
+    'Contato da clinica deve permanecer configurado e legivel na pagina de protocolos');
+  assert((laudo.match(/class="ft last-contact-footer"/g) ?? []).length === 1,
+    'Rodape institucional de contato deve aparecer somente na ultima pagina');
+  assert(laudo.lastIndexOf('class="ft last-contact-footer"') > laudo.lastIndexOf('Referências bibliográficas'),
+    'Rodape institucional deve ficar na ultima pagina de referencias');
+  for (const contactLabel of ['Site','Instagram','WhatsApp','E-mail']) {
+    assert(laudo.includes(`>${contactLabel}</b>`), `Rodape institucional sem ${contactLabel}`);
+  }
   assert(!/Tanaka|protocolo interno|tentativas|RML —|Durnin|Jackson|Siri|Heath-Carter/.test(protocolos),
     'Protocolos não devem expor referências ou detalhes operacionais removidos');
-  assert(laudo.includes('data-body-silhouette="true"'), 'Laudo V2 deveria manter a representacao corporal no resumo');
+  assert(laudo.includes('img/silhueta.png') || laudo.includes('Perfil corporal'), 'Laudo deveria manter a representacao corporal no resumo');
   assert(laudo.includes('Gordura corporal'), 'Laudo V2 deveria publicar o percentual antropometrico calculado');
-  assert(/>42\s*<span[^>]*>kgf<\/span>/.test(laudo) && />39\s*<span[^>]*>kgf<\/span>/.test(laudo),
+  assert(/<td class="n">42<\/td>\s*<td class="n">39<\/td>/.test(laudo),
     'Laudo deveria exibir a forca em kgf informada na dinamometria');
   for (const technicalLabel of ['strict26-v1', 'Metodo / versao', 'Ressalvas dos resultados', 'Antropometria V2']) {
     assert(!laudo.includes(technicalLabel), `Laudo nao deveria expor o identificador tecnico "${technicalLabel}"`);
@@ -581,6 +642,10 @@ function main() {
     'whatsapp_texto',
     'preco_sob_consulta',
     'imagem_posicao_x',
+    'categoria',
+    'tipo_comercial',
+    'Destaques',
+    'Combos',
     'CatalogoProdutoCard',
   ]);
   assertCodigoContem('src/app/api/admin/health/route.ts', [

@@ -7,10 +7,11 @@ import { llmCall, parseJSON } from './client';
 import * as P from './prompts';
 import type { PacienteContexto } from './prompts';
 import { jumpSchema, jumpSummary, jumpComparable, jumpIsSimulated, jumpClinicalContext, jumpProtocolTechnique } from '@/lib/jump-test';
-import { anthropometryAIData, isAnthropometryV2 } from '@/lib/anthropometry-record';
+import { anthropometryAIData, anthropometryAnalysisUsable, isAnthropometryV2 } from '@/lib/anthropometry-record';
+import { contextoPrivadoParaIA, evidenciaIntegrada, evidenciaParaIA } from './evidence';
 import { friendComparisonFromAssessment } from '@/lib/calculations/friend';
 import { composicaoOficialParaIA } from '@/lib/bodyComposition';
-import { globalConclusionDiagnostics, isGlobalConclusionComplete, isGlobalConclusionSupportComplete } from './global-conclusion';
+import { globalConclusionDiagnostics, isGeneratedGlobalReportComplete, isGlobalConclusionSupportComplete } from './global-conclusion';
 import { hasCompleteModuleAnalysisContent } from './analysis-content';
 
 async function stampAnthropometry(sb: any, avaliacaoId: string, row: any, content: any) {
@@ -69,7 +70,7 @@ async function carregarContexto(avaliacaoId: string) {
     objetivo: contextoAnamnese.objetivo ?? undefined,
     historicoResumido: contextoAnamnese.historicoResumido ?? undefined,
   };
-  return { ctx, clinicaId: aval.clinica_id, avaliadorId: aval.avaliador_id, pacienteId: aval.paciente_id };
+  return { ctx, clinicaId: aval.clinica_id, avaliadorId: aval.avaliador_id, pacienteId: aval.paciente_id, selecao: aval.modulos_selecionados };
 }
 
 function calcIdade(iso: string, dataAvaliacao?: string): number {
@@ -154,7 +155,7 @@ const TABELA: Record<string, string> = {
 async function carregarContextoJump(sb: any, avaliacaoId: string, jump: ReturnType<typeof jumpSchema.parse>) {
   const { data: atual, error } = await sb.from('avaliacoes').select('id,paciente_id,clinica_id,data,modulos_selecionados').eq('id', avaliacaoId).single();
   if (error || !atual) throw new Error('Falha ao carregar contexto do Jump Test');
-  const tabelas = ['antropometria', 'bioimpedancia', 'forca', 'flexibilidade', 'biomecanica_corrida', 'termografia', 'cardiorrespiratorio', 'sinais_vitais'];
+  const tabelas = ['antropometria', 'bioimpedancia', 'forca', 'flexibilidade', 'rml', 'biomecanica_corrida', 'termografia', 'cardiorrespiratorio', 'sinais_vitais'];
   const atuais: Record<string, unknown> = {};
   for (const tabela of tabelas) {
     if (!atual.modulos_selecionados?.[tabela]) continue;
@@ -180,9 +181,9 @@ async function carregarContextoJump(sb: any, avaliacaoId: string, jump: ReturnTy
   return { data_atual: atual.data, outros_modulos_atuais: atuais, historico, limite_historico: 'Ate 10 avaliacoes finalizadas anteriores da mesma clinica; ausencia nao significa ausencia de historico clinico.' };
 }
 
-export async function gerarAnaliseModulo(avaliacaoId: string, modulo: TipoAnalise) {
+export async function gerarAnaliseModulo(avaliacaoId: string, modulo: TipoAnalise, contexto?: string) {
   const sb = createAdminClient();
-  const { ctx, clinicaId } = await carregarContexto(avaliacaoId);
+  const { ctx, clinicaId, selecao } = await carregarContexto(avaliacaoId);
 
   const tabela = TABELA[modulo];
   if (!tabela) throw new Error(`Tipo inválido: ${modulo}`);
@@ -240,19 +241,33 @@ export async function gerarAnaliseModulo(avaliacaoId: string, modulo: TipoAnalis
   const modelos = await carregarModelosInterpretacao(clinicaId, modulo);
   const modelosTexto = blocoModelosInterpretacao(modelos);
   const { system, user } = builder(ctx, dados);
-  const promptUser = modelosTexto ? `${user}\n\n${modelosTexto}` : user;
-  let resp = await llmCall({ system, user: promptUser, json: true, temperature: 0.4 });
-  let conteudo = parseJSON(resp.text);
+  const funcional = ['forca', 'flexibilidade', 'rml', 'biomecanica_corrida'];
+  const metabolico = ['sinais_vitais', 'antropometria', 'bioimpedancia', 'cardiorrespiratorio'];
+  const relacionados = (modulo === 'jump_test' || modulo === 'anamnese' ? []
+    : metabolico.includes(modulo) ? metabolico : funcional)
+    .filter(tipo => tipo !== modulo && selecao?.[tipo] === true);
+  const cruzamento = Object.fromEntries(await Promise.all(relacionados.map(async tipo => {
+    const { data } = await sb.from(tipo).select('*').eq('avaliacao_id', avaliacaoId).maybeSingle();
+    return [tipo, evidenciaParaIA(tipo === 'antropometria' ? anthropometryAIData(data) : data)];
+  })));
+  const promptUser = user + (modelosTexto ? `\n\n${modelosTexto}` : '')
+    + (relacionados.length ? `\n\nOutros testes atuais: use apenas quando houver relacao direta com o achado deste modulo.\n${JSON.stringify(cruzamento)}` : '')
+    + contextoPrivadoParaIA(contexto);
+  let resp = await llmCall({ system, user: promptUser, json: true, jsonSchema: 'analise', temperature: 0.4, maxTokens: 3200 });
+  let conteudo = resp.text.trim() ? parseJSON(resp.text) : null;
   if (!hasCompleteModuleAnalysisContent(conteudo)) {
     resp = await llmCall({
       system: `${system}\n\nA resposta anterior foi incompleta. Preencha obrigatoriamente interpretacao e versao_paciente com texto substantivo, alem de ao menos um achado e uma recomendacao.`,
       user: promptUser,
       json: true,
+      jsonSchema: 'analise',
       temperature: 0.2,
+      maxTokens: 3200,
     });
-    conteudo = parseJSON(resp.text);
+    conteudo = resp.text.trim() ? parseJSON(resp.text) : null;
   }
   if (!hasCompleteModuleAnalysisContent(conteudo)) {
+    console.warn('[IA] Analise modular incompleta', { modulo, modelo: resp.modelo, tokensOut: resp.tokensOut });
     throw new Error('A IA retornou uma analise vazia ou incompleta apos duas tentativas. A analise anterior foi preservada; tente gerar novamente.');
   }
   if (modulo === 'antropometria') await stampAnthropometry(sb, avaliacaoId, dados, conteudo);
@@ -266,21 +281,24 @@ export async function gerarAnaliseModulo(avaliacaoId: string, modulo: TipoAnalis
   return conteudo;
 }
 
-export async function gerarConclusaoGlobal(avaliacaoId: string) {
+export async function gerarConclusaoGlobal(avaliacaoId: string, contexto?: string) {
   const sb = createAdminClient();
   const { ctx, clinicaId } = await carregarContexto(avaliacaoId);
 
   const [{ data: scores }, { data: analises }, { data: avaliacao, error: erroAvaliacao }] = await Promise.all([
     sb.from('scores').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle(),
-    sb.from('analises_ia').select('tipo, conteudo').eq('avaliacao_id', avaliacaoId),
+    sb.from('analises_ia').select('tipo, conteudo, texto_editado').eq('avaliacao_id', avaliacaoId),
     sb.from('avaliacoes').select('modulos_selecionados').eq('id', avaliacaoId).single(),
   ]);
   if (erroAvaliacao || !avaliacao) throw new Error('Falha ao carregar modulos da avaliacao');
-  const selecionados = modulosDaAvaliacao({ ...Object.fromEntries((analises ?? []).map((a: any) => [a.tipo, a.conteudo])), ...avaliacao });
+  const analisesSalvas = (analises ?? []) as { tipo: TipoAnalise; conteudo: any; texto_editado?: string | null }[];
+  const selecionados = modulosDaAvaliacao({ ...Object.fromEntries(analisesSalvas.map(a => [a.tipo, a.conteudo])), ...avaliacao });
 
   const analisesMap: Record<string, any> = {};
-  (analises ?? []).forEach((a: any) => {
-    if (!['conclusao_global', 'evolucao', 'jump_test'].includes(a.tipo) && (selecionados[a.tipo] === true || (a.tipo === 'anamnese' && avaliacao.modulos_selecionados?.anamnese !== false))) analisesMap[a.tipo] = a.conteudo;
+  analisesSalvas.forEach(a => {
+    if (a.tipo === 'anamnese' && avaliacao.modulos_selecionados?.anamnese !== false && a.texto_editado?.trim()) {
+      analisesMap.anamnese = evidenciaIntegrada(null, a);
+    }
   });
 
   const { data: jumpRow } = await sb.from('jump_test').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle();
@@ -293,7 +311,18 @@ export async function gerarConclusaoGlobal(avaliacaoId: string) {
   if (anthropometryError) throw new Error('Falha ao carregar antropometria para conclusao.');
   const { data: bioimpedance, error: bioimpedanceError } = await sb.from('bioimpedancia').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle();
   if (bioimpedanceError) throw new Error('Falha ao carregar bioimpedancia para conclusao.');
-  if (selecionados.antropometria && isAnthropometryV2(anthropometry)) analisesMap.antropometria = anthropometryAIData(anthropometry);
+  await Promise.all(ORDEM_AVALIACAO_IA.filter(tipo => selecionados[tipo] === true && tipo !== 'jump_test' && tipo !== 'anamnese').map(async tipo => {
+    const result = tipo === 'antropometria' ? { data: anthropometry, error: null }
+      : tipo === 'bioimpedancia' ? { data: bioimpedance, error: null }
+      : await sb.from(TABELA[tipo]).select('*').eq('avaliacao_id', avaliacaoId).maybeSingle();
+    if (result.error) throw new Error(`Falha ao carregar ${tipo} para conclusao.`);
+    const anterior = analisesSalvas.find(a => a.tipo === tipo);
+    const revisada = tipo !== 'antropometria' || anthropometryAnalysisUsable(anterior, anthropometry) ? anterior : undefined;
+    analisesMap[tipo] = evidenciaIntegrada(tipo === 'antropometria' ? anthropometryAIData(result.data) : result.data, revisada);
+  }));
+  if (analisesMap.jump_test && jump.success && !jumpIsSimulated(jump.data)) {
+    analisesMap.jump_test = evidenciaIntegrada(analisesMap.jump_test, analisesSalvas.find(a => a.tipo === 'jump_test' && a.conteudo?._jump_updated_at === jumpRow?.updated_at));
+  }
   const analisesOrdenadas = Object.fromEntries(
     ORDEM_AVALIACAO_IA.filter(tipo => analisesMap[tipo] != null).map(tipo => [tipo, analisesMap[tipo]])
   );
@@ -302,29 +331,30 @@ export async function gerarConclusaoGlobal(avaliacaoId: string) {
     bodyComposition: composicaoOficialParaIA(anthropometry, bioimpedance),
   });
   const regrasClinicas = `${P.JUMP_AI_RULES}\n${P.ANTHROPOMETRY_AI_RULES}`;
-  const system = `${prompt.system}\n${regrasClinicas}`, user = prompt.user;
+  const user = prompt.user + contextoPrivadoParaIA(contexto);
   const reportSystem = `${prompt.system.split('Retorne APENAS JSON:')[0].trim()}\n${regrasClinicas}`;
+  const supportSystem = `${reportSystem}\n\nPreencha apenas os cinco campos da ferramenta: mensagem_paciente, resumo_executivo, pontos_fortes, pontos_criticos e prioridades. Use um paragrafo curto para cada texto e ate dois itens por lista. Nao escreva relatorio_global nesta etapa, mesmo se solicitado abaixo.`;
   let suporteResp = await llmCall({
-    system: `${system}\n\nNesta primeira etapa, preencha somente os campos estruturados permitidos pela ferramenta. Seja conciso e nao tente incluir relatorio_global.`,
+    system: supportSystem,
     user,
     json: true,
     jsonSchema: 'conclusao_global',
     temperature: 0.4,
     maxTokens: 3200,
   });
-  let conteudo = parseJSON(suporteResp.text);
+  let conteudo = suporteResp.text.trim() ? parseJSON(suporteResp.text) : null;
   if (!isGlobalConclusionSupportComplete(conteudo)) {
     console.warn('[IA] Estrutura da conclusao global incompleta na primeira tentativa', globalConclusionDiagnostics(conteudo));
     await registrarUso(clinicaId, avaliacaoId, 'conclusao_global', suporteResp);
     suporteResp = await llmCall({
-      system: `${system}\n\nNesta primeira etapa, preencha somente os campos estruturados permitidos pela ferramenta. A tentativa anterior veio incompleta; seja conciso e preencha todos os campos obrigatorios.`,
+      system: `${supportSystem}\n\nA tentativa anterior veio incompleta; preencha todos os campos obrigatorios.`,
       user,
       json: true,
       jsonSchema: 'conclusao_global',
       temperature: 0.3,
       maxTokens: 3200,
     });
-    conteudo = parseJSON(suporteResp.text);
+    conteudo = suporteResp.text.trim() ? parseJSON(suporteResp.text) : null;
     if (!isGlobalConclusionSupportComplete(conteudo)) {
       console.warn('[IA] Estrutura da conclusao global incompleta na segunda tentativa', globalConclusionDiagnostics(conteudo));
       await registrarUso(clinicaId, avaliacaoId, 'conclusao_global', suporteResp);
@@ -333,25 +363,31 @@ export async function gerarConclusaoGlobal(avaliacaoId: string) {
   }
   await registrarUso(clinicaId, avaliacaoId, 'conclusao_global', suporteResp);
 
-  const relatorioResp = await llmCall({
-    system: `${reportSystem}\n\nResponda somente com o texto corrido do relatorio_global, sem JSON, sem titulo, sem listas e sem markdown. Produza de 4 a 7 paragrafos e entre 2500 e 4000 caracteres.`,
+  const instrucoesRelatorio = `${reportSystem}\n\nResponda somente com o texto corrido do relatorio_global, sem JSON, sem titulo, sem listas e sem markdown. Produza de 4 a 7 paragrafos e entre 2500 e 4000 caracteres. Este texto vai ao paciente: inclua apenas achados sustentados e proximos passos, sem hipoteses diagnosticas nao confirmadas ou transcricao da anamnese e de notas privadas.`;
+  const gerarRelatorio = (repetir: boolean) => llmCall({
+    system: instrucoesRelatorio + (repetir ? '\nReescreva a conclusao inteira de forma mais concisa. Termine a ultima frase com pontuacao.' : ''),
     user,
     temperature: 0.35,
-    maxTokens: 1600,
+    maxTokens: 6400,
   });
+  let relatorioResp = await gerarRelatorio(false);
   conteudo.relatorio_global = relatorioResp.text.trim();
-  if (!isGlobalConclusionComplete(conteudo)) {
-    console.warn('[IA] Relatorio global final incompleto', globalConclusionDiagnostics(conteudo));
+  await registrarUso(clinicaId, avaliacaoId, 'conclusao_global', relatorioResp);
+  if (!isGeneratedGlobalReportComplete(conteudo, relatorioResp.stopReason)) {
+    console.warn('[IA] Relatorio global incompleto; nova tentativa', { stopReason: relatorioResp.stopReason, ...globalConclusionDiagnostics(conteudo) });
+    relatorioResp = await gerarRelatorio(true);
+    conteudo.relatorio_global = relatorioResp.text.trim();
     await registrarUso(clinicaId, avaliacaoId, 'conclusao_global', relatorioResp);
-    throw new Error('A IA nao concluiu o relatorio global no tamanho esperado. Nenhum conteudo incompleto foi salvo.');
+    if (!isGeneratedGlobalReportComplete(conteudo, relatorioResp.stopReason)) {
+      throw new Error('A IA nao produziu uma conclusao global completa. Nenhum conteudo incompleto foi salvo.');
+    }
   }
   await stampAnthropometry(sb, avaliacaoId, anthropometry, conteudo);
   await persistir(avaliacaoId, 'conclusao_global', conteudo, relatorioResp.modelo);
-  await registrarUso(clinicaId, avaliacaoId, 'conclusao_global', relatorioResp);
   return conteudo;
 }
 
-export async function gerarAnaliseEvolucao(avaliacaoAtualId: string) {
+export async function gerarAnaliseEvolucao(avaliacaoAtualId: string, contexto?: string) {
   const sb = createAdminClient();
   const { ctx, clinicaId, pacienteId } = await carregarContexto(avaliacaoAtualId);
 
@@ -362,6 +398,8 @@ export async function gerarAnaliseEvolucao(avaliacaoAtualId: string) {
       antropometria(*),
       termografia(temperatura_ambiente, umidade_relativa, tempo_aclimatacao_min, rois, conclusao_funcional),
       jump_test(*),
+      flexibilidade(lunge_dir_graus,lunge_esq_graus,lunge_dir_cm,lunge_esq_cm,melhor_resultado),
+      rml(heel_raise_dir_reps,heel_raise_esq_reps),
       forca(preensao_dir_kgf, preensao_esq_kgf, assimetria_percent),
       cardiorrespiratorio(vo2max, l2, vam, fc_repouso)
     `)
@@ -385,11 +423,13 @@ export async function gerarAnaliseEvolucao(avaliacaoAtualId: string) {
       return result.pronto ? { resultados: result, observacoes: row.data.observacoes, conclusao_profissional: row.data.conclusao, protocolo: { altura_queda_cm: row.data.altura_queda_cm, duracao_s: row.data.duracao_s, equipamento: row.data.equipamento, software: row.data.software, tecnicas: Object.fromEntries(row.data.protocolos.map(protocolo => [protocolo, jumpProtocolTechnique(row.data, protocolo)])), descanso_s: row.data.descanso_s, metodo_potencia: row.data.metodo_potencia } } : { pendencias: result.pendencias };
     })(),
     forca: Array.isArray(a.forca) ? a.forca[0] : a.forca,
+    flexibilidade: a.modulos_selecionados?.flexibilidade === false ? null : a.flexibilidade,
+    rml: a.modulos_selecionados?.rml === false ? null : a.rml,
     cardio: Array.isArray(a.cardiorrespiratorio) ? a.cardiorrespiratorio[0] : a.cardiorrespiratorio,
   }));
 
   const prompt = P.promptEvolucao(ctx, historico, avals.map((a: any) => Array.isArray(a.antropometria) ? a.antropometria[0] : a.antropometria));
-  const system = `${prompt.system}\n${P.JUMP_AI_RULES}\n${P.ANTHROPOMETRY_AI_RULES}`, user = prompt.user;
+  const system = `${prompt.system}\n${P.JUMP_AI_RULES}\n${P.ANTHROPOMETRY_AI_RULES}`, user = prompt.user + contextoPrivadoParaIA(contexto);
   const resp = await llmCall({ system, user, json: true, temperature: 0.4, maxTokens: 1500 });
   const conteudo = parseJSON(resp.text);
   const current = avals.find((a: any) => a.id === avaliacaoAtualId)?.antropometria;

@@ -72,7 +72,7 @@ async function main() {
         Boolean(document.body.dataset.footerLeft) ||
         Boolean(document.body.dataset.footerCenter) ||
         Boolean(document.body.dataset.footerRight) ||
-        document.querySelectorAll('.pdf-footer').length > 0;
+        document.querySelectorAll('.pdf-footer,.ft').length > 0;
 
       const selectors = [
         '.pdf-keep-group',
@@ -82,6 +82,11 @@ async function main() {
         '.section-card',
         '.photo-card',
         '.chart-card',
+        '.val',
+        '.box',
+        '.scores .c',
+        '.strip',
+        '.ruler',
       ];
 
       const cutCards = Array.from(document.querySelectorAll(selectors.join(',')))
@@ -89,7 +94,7 @@ async function main() {
           const rect = el.getBoundingClientRect();
           const section = el.closest('.page');
           const bounds = section?.getBoundingClientRect();
-          const footer = section?.querySelector('.pdf-footer')?.getBoundingClientRect();
+          const footer = section?.querySelector('.ft,.pdf-footer')?.getBoundingClientRect();
           const top = rect.top - (bounds?.top || 0);
           const bottom = rect.bottom - (bounds?.top || 0);
           const topPage = Math.floor(top / PAGE_HEIGHT);
@@ -114,9 +119,9 @@ async function main() {
 
       const pageAudit = Array.from(document.querySelectorAll('.page')).map((el, index) => {
         const bounds = el.getBoundingClientRect();
-        const footer = el.querySelector(':scope > .pdf-footer')?.getBoundingClientRect();
+        const footer = el.querySelector(':scope > .ft,:scope > .pdf-footer')?.getBoundingClientRect();
         const limit = footer?.top ?? bounds.bottom;
-        const content = Array.from(el.children).filter(child => !child.classList.contains('pdf-footer'));
+        const content = Array.from(el.children).filter(child => !child.classList.contains('pdf-footer') && !child.classList.contains('ft'));
         const overflowing = content.filter(child => child.getBoundingClientRect().bottom > limit + 1);
         const text = String(el.textContent || '').replace(/\s+/g, ' ').trim();
         return {
@@ -149,13 +154,13 @@ async function main() {
       const summaryHeader = document.querySelector('[data-summary-header="true"]');
       const summaryHeaderHasEvaluator = (summaryHeader?.children.length ?? 0) > 1;
       const somatotypeReferenceImages = document.querySelectorAll('[data-somatotype-reference="true"]').length;
-      const analysisFontSizes = Array.from(new Set(Array.from(document.querySelectorAll('.ai-text'))
+      const analysisFontSizes = Array.from(new Set(Array.from(document.querySelectorAll('[data-analysis-block="true"] p'))
         .map(item => Number.parseFloat(getComputedStyle(item).fontSize).toFixed(1))));
       const conclusionFontSizes = Array.from(document.querySelectorAll('[data-clinical-conclusion="true"]'))
         .map(item => item.getAttribute('data-fitted-font-size'));
       const referenceOverflow = Array.from(document.querySelectorAll('.ref-section [data-reference-id]')).map((ref) => {
         const section = ref.closest('.page');
-        const footer = section?.querySelector(':scope > .pdf-footer')?.getBoundingClientRect();
+        const footer = section?.querySelector(':scope > .ft,:scope > .pdf-footer')?.getBoundingClientRect();
         const bounds = section?.getBoundingClientRect();
         const rect = ref.getBoundingClientRect();
         const limit = footer?.top ?? bounds?.bottom ?? Infinity;
@@ -165,6 +170,9 @@ async function main() {
           horizontalOverflow: ref.scrollWidth > ref.clientWidth + 1,
         };
       }).filter(item => item.excess > 1 || item.horizontalOverflow);
+      const contactFooters = Array.from(document.querySelectorAll('.last-contact-footer'));
+      const lastPage = document.querySelector('.page:last-of-type');
+      const contactFooterOnlyOnLastPage = contactFooters.length === 1 && contactFooters[0].closest('.page') === lastPage;
 
       return {
         badImages,
@@ -188,6 +196,8 @@ async function main() {
         somatotypeReferenceImages,
         analysisFontSizes,
         conclusionFontSizes,
+        contactFooters: contactFooters.length,
+        contactFooterOnlyOnLastPage,
       };
     });
 
@@ -200,8 +210,8 @@ async function main() {
     if (result.tractionCards >= 4 && result.tractionPages > Math.ceil(result.tractionCards / 2)) {
       errors.push('Dinamometria por tracao ocupa paginas demais para a quantidade de testes');
     }
-    if (result.conclusionBoxes && (result.conclusionPages !== 1 || result.conclusionOverflow.length)) {
-      errors.push('Conclusao clinica nao cabe integralmente em uma unica pagina');
+    if (result.conclusionPages < 1 || result.conclusionPages > 2 || result.conclusionOverflow.length) {
+      errors.push('Conclusao clinica deve ocupar uma ou duas paginas, em coluna unica e sem transbordamento');
     }
     if (result.bioPages > 1) errors.push('Bioimpedancia ocupa mais de uma pagina');
     if (result.rmlPages > 1) errors.push('RML ocupa mais de uma pagina');
@@ -209,8 +219,9 @@ async function main() {
     if (result.moduleScoreCards) errors.push('Cards de score ainda aparecem fora do resumo');
     if (result.summaryHeaderHasEvaluator) errors.push('Nome do avaliador ainda aparece no cabecalho do resumo');
     if (!result.somatotypeReferenceImages) errors.push('Legenda visual da somatocarta ausente');
-    if (result.analysisFontSizes.length !== 1 || result.analysisFontSizes[0] !== '12.5') {
-      errors.push('Analises clinicas nao usam tipografia padronizada de 12,5 px');
+    if (!result.contactFooterOnlyOnLastPage) errors.push('Rodape institucional deve aparecer uma unica vez e somente na ultima pagina');
+    if (result.analysisFontSizes.length !== 1 || result.analysisFontSizes[0] !== '12.0') {
+      errors.push('Analises clinicas nao usam tipografia padronizada de 9 pt');
     }
 
     if (errors.length) {

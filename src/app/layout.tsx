@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import './portal-patient.css';
 
 export const metadata: Metadata = {
   title: 'Diagnóstico Fisiometabólico',

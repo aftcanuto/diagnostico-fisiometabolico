@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient, createClient } from '@/lib/supabase/server';
 import { usuarioPodeAcessarAvaliacao } from '@/lib/api/permissions';
 import { gerarAnaliseModulo, gerarConclusaoGlobal, gerarAnaliseEvolucao, type TipoAnalise } from '@/lib/ai/service';
+import { CONTEXTO_AVALIADOR_MAX } from '@/lib/ai/evidence';
 
 export const runtime = 'nodejs';
 export const maxDuration = 180;
@@ -30,6 +31,10 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json();
   const { avaliacaoId } = body;
+  const contexto = body.contextoAvaliador ?? '';
+  if (typeof contexto !== 'string' || contexto.length > CONTEXTO_AVALIADOR_MAX) {
+    return NextResponse.json({ error: 'Contexto do avaliador inválido.' }, { status: 400 });
+  }
   const tipo = body.tipo ?? body.modulo;
   if (!avaliacaoId || !tipo || !TIPOS_IA.has(tipo)) {
     return NextResponse.json({ error: 'parametros invalidos' }, { status: 400 });
@@ -63,9 +68,9 @@ export async function POST(req: NextRequest) {
 
   try {
     let conteudo: any;
-    if (tipo === 'conclusao_global') conteudo = await gerarConclusaoGlobal(avaliacaoId);
-    else if (tipo === 'evolucao') conteudo = await gerarAnaliseEvolucao(avaliacaoId);
-    else conteudo = await gerarAnaliseModulo(avaliacaoId, tipo as TipoAnalise);
+    if (tipo === 'conclusao_global') conteudo = await gerarConclusaoGlobal(avaliacaoId, contexto);
+    else if (tipo === 'evolucao') conteudo = await gerarAnaliseEvolucao(avaliacaoId, contexto);
+    else conteudo = await gerarAnaliseModulo(avaliacaoId, tipo as TipoAnalise, contexto);
     return NextResponse.json({ ok: true, conteudo });
   } catch (err: any) {
     console.error('Erro IA:', err);

@@ -11,7 +11,7 @@ import { Camera, ChevronDown, PlayCircle, TrendingUp, TrendingDown, Info, Phone,
 import { scoreFlexibilidade } from '@/lib/calculations/flexibilidade';
 import { scoreCardio, scoreComposicaoCorporal, scoreGlobal, scorePostura } from '@/lib/scores';
 import { scoreForcaPorDadosPreensao } from '@/lib/forcaPreensao';
-import { resolverPercentualGordura } from '@/lib/bodyComposition';
+import { imcParaComposicao, resolverPercentualGordura } from '@/lib/bodyComposition';
 import { referenciasAvaliacao, modulosDaAvaliacao, MODULOS_REFERENCIAS } from '@/lib/clinical/references';
 import { isAnthropometryV2 } from '@/lib/anthropometry-record';
 import AnthropometryResults from '@/components/AnthropometryResults';
@@ -19,6 +19,12 @@ import { labelEsporteForca, labelFinalidadeForca, labelLadoDominante } from '@/l
 import { normalizarReferenciasBiomecanica } from '@/lib/biomecanica/referencias';
 import { resumoInterpretativoBioimpedancia } from '@/lib/clinical/bioimpedance';
 import { friendComparisonFromAssessment, friendInterpretationLabel } from '@/lib/calculations/friend';
+const styles = {
+  analysis:'analysis', section:'section', sectionHeader:'sectionHeader', card:'card', metric:'metric',
+  metricHorizontal:'metricHorizontal', portalRoot:'portalRoot', patientHero:'patientHero',
+  patientAvatar:'patientAvatar', patientMeta:'patientMeta', chapterNav:'chapterNav',
+  scorePanel:'scorePanel', footerCard:'footerCard',
+} as const;
 
 interface Props {
   paciente: { nome:string; sexo:'M'|'F'; data_nascimento:string; cpf?:string|null };
@@ -47,6 +53,10 @@ function dataLongaBR(data?: string | null) {
   const p = partesData(data);
   if (!p) return '';
   return `${p.dia} de ${MESES[p.mes - 1]} de ${p.ano}`;
+}
+
+function portalSectionId(titulo: string) {
+  return `portal-${titulo.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}`;
 }
 
 function TimelineChipPortal({ label, value }: { label: string; value: any }) {
@@ -303,7 +313,7 @@ function normalizarInstagram(valor?: string | null, nomeClinica?: string | null)
 
 function AnaliseClinicaPaciente({texto,modulo}:{texto?:string|null;modulo?:string}) {
   if(!texto?.trim())return null;
-  return <div data-patient-module-analysis="true" data-patient-analysis-for={modulo} style={{marginTop:14,padding:'16px 18px',background:'#ecfdf5',border:'1px solid #bbf7d0',borderLeft:'4px solid #10b981',borderRadius:12}}>
+  return <div className={styles.analysis} data-patient-module-analysis="true" data-patient-analysis-for={modulo} style={{marginTop:14,padding:'16px 18px',background:'#ecfdf5',border:'1px solid #bbf7d0',borderLeft:'4px solid #10b981',borderRadius:12}}>
     <div style={{fontSize:10,fontWeight:800,color:'#047857',textTransform:'uppercase',letterSpacing:'.7px',marginBottom:8}}>Análise clínica</div>
     <div style={{display:'grid',gap:9}}>
       {formatarTextoAnalise(texto).map((paragrafo,index)=><p key={index} style={{fontSize:13,lineHeight:1.65,color:'#334155',margin:0,textAlign:'justify',overflowWrap:'anywhere',whiteSpace:'pre-line'}}>{paragrafo}</p>)}
@@ -312,8 +322,8 @@ function AnaliseClinicaPaciente({texto,modulo}:{texto?:string|null;modulo?:strin
 }
 
 function Secao({titulo,sub,children,ordem,analise}:{titulo:string;sub?:string;children:React.ReactNode;ordem?:number;analise?:string|null}) {
-  return <section style={{marginBottom:28,order:ordem??900}}>
-    <div style={{display:'flex',alignItems:'flex-start',gap:12,marginBottom:sub?14:12}}>
+  return <section id={portalSectionId(titulo)} className={styles.section} style={{marginBottom:28,order:ordem??900}}>
+    <div className={styles.sectionHeader} style={{display:'flex',alignItems:'flex-start',gap:12,marginBottom:sub?14:12}}>
       <div>
         <h2 style={{fontSize:17,fontWeight:700,color:'#0f172a',margin:'0 0 4px'}}>{titulo}</h2>
         {sub&&<p style={{fontSize:12,color:'#94a3b8',margin:0}}>{sub}</p>}
@@ -324,8 +334,8 @@ function Secao({titulo,sub,children,ordem,analise}:{titulo:string;sub?:string;ch
     <AnaliseClinicaPaciente texto={analise} modulo={titulo}/>
   </section>;
 }
-function Card({children,bg,style}:{children:React.ReactNode;bg?:string;style?:React.CSSProperties}) {
-  return <div style={{background:bg??'white',border:'1px solid #e2e8f0',borderRadius:14,padding:'20px 22px',...style}}>
+function Card({children,bg,style,className}:{children:React.ReactNode;bg?:string;style?:React.CSSProperties;className?:string}) {
+  return <div className={[styles.card,className].filter(Boolean).join(' ')} style={{background:bg??'white',border:'1px solid #e2e8f0',borderRadius:14,padding:'20px 22px',...style}}>
     {children}
   </div>;
 }
@@ -484,7 +494,7 @@ function formatarTextoAnalise(texto: string) {
 function Metrica({label,valor,un,cor,d,dBoa}:{label:string;valor:any;un?:string;cor?:string;d?:number|null;dBoa?:'subir'|'descer'}) {
   const valorSeguro=valorParaTela(valor);
   const precisaTooltip=valorSeguro.length>34;
-  return <div style={{padding:'10px 12px',background:'#f8fafc',borderRadius:10,border:'1px solid #f1f5f9',overflow:'hidden',minWidth:0}}>
+  return <div className={styles.metric} style={{padding:'10px 12px',background:'#f8fafc',borderRadius:10,border:'1px solid #f1f5f9',overflow:'hidden',minWidth:0}}>
     <div style={{fontSize:10,color:'#94a3b8',fontWeight:500,textTransform:'uppercase',letterSpacing:'.4px',marginBottom:4,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{label}</div>
     <div style={{fontSize:17,fontWeight:600,color:cor??'#0f172a',lineHeight:1.2,wordBreak:'break-word'}}>
       {valorSeguro}{un&&valorSeguro!=='—'&&<span style={{fontSize:11,fontWeight:400,color:'#94a3b8',marginLeft:3}}>{un}</span>}
@@ -497,7 +507,7 @@ function Metrica({label,valor,un,cor,d,dBoa}:{label:string;valor:any;un?:string;
 function MetricaHorizontal({label,valor,un,cor,d,dBoa,nowrapValor}:{label:string;valor:any;un?:string;cor?:string;d?:number|null;dBoa?:'subir'|'descer';nowrapValor?:boolean}) {
   const valorSeguro=valorParaTela(valor);
   const precisaTooltip=valorSeguro.length>34;
-  return <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:14,
+  return <div className={styles.metricHorizontal} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:14,
     padding:'10px 13px',background:'#f8fafc',borderRadius:10,border:'1px solid #f1f5f9',minWidth:0}}>
     <div style={{fontSize:10,color:'#94a3b8',fontWeight:600,textTransform:'uppercase',letterSpacing:'.5px',lineHeight:1.25,flex:nowrapValor?'0 0 88px':'0 0 96px'}}>{label}</div>
     <div style={{display:'flex',alignItems:'baseline',gap:4,minWidth:0,textAlign:'left',flex:1,justifyContent:nowrapValor?'flex-end':'flex-start'}}>
@@ -624,7 +634,7 @@ export function PortalPaciente({paciente,avaliador,clinica,avaliacoes}:Props) {
   const idadePaciente=calcIdade(paciente.data_nascimento);
   const composicaoFallback=scoreComposicaoCorporal({
     pctGordura: pctG!=null?Number(pctG):null,
-    imc: imc!=null?Number(imc):null,
+    imc: imcParaComposicao(atual.antropometria, bioImp),
     sexo: paciente.sexo,
   });
   const forcaFallback=scoreForcaPorDadosPreensao(atual.forca, paciente.sexo, idadePaciente);
@@ -643,7 +653,8 @@ export function PortalPaciente({paciente,avaliador,clinica,avaliacoes}:Props) {
     flexibilidade: scBase.flexibilidade ?? flexFallback,
     cardiorrespiratorio: scBase.cardiorrespiratorio ?? cardioFallback,
   } as any;
-  sc.global = (scBase.global != null && !(forcaFallback != null && (!scBase.forca || scBase.forca <= 0)))
+  sc.global = (scBase.global != null && !(forcaFallback != null && (!scBase.forca || scBase.forca <= 0))
+    && !(scBase.composicao_corporal == null && composicaoFallback != null))
     ? scBase.global
     : scoreGlobal({
     postura: sc.postura ?? null,
@@ -799,16 +810,33 @@ export function PortalPaciente({paciente,avaliador,clinica,avaliacoes}:Props) {
     .map(r=>{const k=r.keys.find(key=>diam[key]!=null&&diam[key]!==0);return k?[k,r.label] as [string,string]:null;})
     .filter(Boolean) as [string,string][];
   const temCardioAvancado = Boolean((atual.cardiorrespiratorio as any)?.rec_fc || zonasLimiarItems.length > 0 || velocidadesTreinoItems.length > 0);
+  const portalChapters = [
+    ['Seu resultado geral','Resumo',true],
+    ['Dados vitais e corporais','Sinais vitais',Boolean(sv)],
+    ['Bioimpedância detalhada','Bioimpedância',Boolean(bioImp)],
+    ['Avaliação postural','Postura',Boolean(atual.posturografia)],
+    ['Termografia funcional','Termografia',Boolean(atual.termografia)],
+    ['Antropometria','Antropometria',Boolean(atual.antropometria)],
+    ['Jump Test','Jump Test',Boolean(atual.jump_test)],
+    ['Flexibilidade','Flexibilidade',Boolean(atual.flexibilidade)],
+    ['Força muscular','Força',Boolean(atual.forca)],
+    ['Resistência Muscular (RML)','RML',Boolean(atual.rml)],
+    ['Saúde cardiovascular','Cardio',Boolean(atual.cardiorrespiratorio)],
+    ['Biomecânica da corrida','Biomecânica',Boolean((atual as any).biomecanica_corrida)],
+    ['Sua evolução','Evolução',hist.ordenadas.length>=2],
+    ['Conclusão clínica','Conclusão',Boolean(conclusaoGlobalPaciente)],
+    ['Referências','Referências',referencias.length>0],
+  ].filter(([, , visible])=>visible) as [string,string,boolean][];
 
   return (
-    <div style={{maxWidth:900,margin:'0 auto',fontFamily:'Inter,system-ui,sans-serif',display:'flex',flexDirection:'column'}}>
+    <div className={styles.portalRoot} style={{maxWidth:900,margin:'0 auto',fontFamily:'Inter,system-ui,sans-serif',display:'flex',flexDirection:'column'}}>
 
       {/* 1. CABEÇALHO */}
-      <div style={{background:'linear-gradient(135deg,#052e16,#065f46)',borderRadius:18,
+      <div className={styles.patientHero} style={{background:'linear-gradient(135deg,#052e16,#065f46)',borderRadius:18,
         padding:'24px 28px',marginBottom:24,color:'white'}}>
         <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:14}}>
           <div style={{display:'flex',alignItems:'center',gap:14}}>
-            <div style={{width:48,height:48,borderRadius:'50%',background:'rgba(255,255,255,.15)',
+            <div className={styles.patientAvatar} style={{width:48,height:48,borderRadius:'50%',background:'rgba(255,255,255,.15)',
               border:'2px solid rgba(255,255,255,.3)',display:'flex',alignItems:'center',
               justifyContent:'center',fontSize:20,fontWeight:700,flexShrink:0}}>
               {paciente.nome.charAt(0).toUpperCase()}
@@ -837,17 +865,21 @@ export function PortalPaciente({paciente,avaliador,clinica,avaliacoes}:Props) {
             </div>
           )}
         </div>
-        <div style={{marginTop:14,paddingTop:12,borderTop:'1px solid rgba(255,255,255,.1)',
+        <div className={styles.patientMeta} style={{marginTop:14,paddingTop:12,borderTop:'1px solid rgba(255,255,255,.1)',
           fontSize:11,color:'rgba(255,255,255,.45)'}}>
           Avaliação: {dataLongaBR(atual.data)}
           {ant&&<span> · Comparando com {dataCurtaBR(ant.data)}</span>}
         </div>
       </div>
 
+      <nav className={styles.chapterNav} aria-label="Navegação pelos resultados">
+        {portalChapters.map(([title,label])=><a key={title} href={`#${portalSectionId(title)}`}>{label}</a>)}
+      </nav>
+
       {/* 2. RESULTADO GERAL */}
       <Secao ordem={10} titulo="Seu resultado geral" sub="Síntese das capacidades avaliadas e acompanhamento longitudinal">
         {/* Painel premium claro com card global em destaque */}
-        <div style={{background:'linear-gradient(180deg,#ffffff,#f8fafc)',borderRadius:24,padding:18,
+        <div className={styles.scorePanel} style={{background:'linear-gradient(180deg,#ffffff,#f8fafc)',borderRadius:24,padding:18,
           border:'1px solid #dbe7e2',boxShadow:'0 24px 60px rgba(15,23,42,0.10)'}}>
 
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,250px),1fr))',gap:16,alignItems:'start'}}>
@@ -1456,7 +1488,7 @@ export function PortalPaciente({paciente,avaliador,clinica,avaliacoes}:Props) {
 
       {/* 6. FLEXIBILIDADE */}
       {flex&&(
-        <Secao ordem={60} titulo="Flexibilidade" sub="Banco de Wells — cadeia posterior (isquiotibiais, eretores da coluna e tríceps sural)" analise={analiseModulo('flexibilidade')}>
+        <Secao ordem={60} titulo="Flexibilidade e mobilidade" sub="Banco de Wells e Lunge Test bilateral para mobilidade do tornozelo" analise={analiseModulo('flexibilidade')}>
           <Card>
             <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:24}}>
               <div style={{textAlign:'center',flexShrink:0}}>
@@ -1473,6 +1505,19 @@ export function PortalPaciente({paciente,avaliador,clinica,avaliacoes}:Props) {
                 </div>
               )}
             </div>
+            {(flex.lunge_dir_graus != null || flex.lunge_esq_graus != null || flex.lunge_dir_cm != null || flex.lunge_esq_cm != null) && (
+              <div style={{marginTop:16,paddingTop:14,borderTop:'1px solid #e2e8f0'}}>
+                <div style={{fontSize:12,fontWeight:700,color:'#334155',marginBottom:10}}>Lunge Test</div>
+                <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,150px),1fr))',gap:10}}>
+                  <Metrica label={`Ângulo direito · ${flex.lunge_dir_classificacao ?? '—'}`} valor={flex.lunge_dir_graus} un="°" />
+                  <Metrica label={`Ângulo esquerdo · ${flex.lunge_esq_classificacao ?? '—'}`} valor={flex.lunge_esq_graus} un="°" />
+                  <Metrica label="Diferença angular" valor={flex.lunge_diferenca_graus} un="°" />
+                  <Metrica label="Assimetria angular" valor={flex.lunge_assimetria_pct} un="%" />
+                  {flex.lunge_dir_cm != null && <Metrica label="Hálux-parede direito" valor={flex.lunge_dir_cm} un="cm" />}
+                  {flex.lunge_esq_cm != null && <Metrica label="Hálux-parede esquerdo" valor={flex.lunge_esq_cm} un="cm" />}
+                </div>
+              </div>
+            )}
           </Card>
         </Secao>
       )}
@@ -1520,6 +1565,10 @@ export function PortalPaciente({paciente,avaliador,clinica,avaliacoes}:Props) {
           { lbl: 'Sentar e Levantar 30s', val: rml.idoso_sl_reps, unit:'reps', cls: rml.idoso_sl_classificacao },
           { lbl: 'Arm Curl 30s', val: rml.idoso_armcurl_reps, unit:'reps', cls: rml.idoso_armcurl_classificacao },
         ];
+        testes.push(
+          { lbl: 'Heel-Rise direito', val: rml.heel_raise_dir_reps, unit:'reps', cls: rml.heel_raise_dir_classificacao },
+          { lbl: 'Heel-Rise esquerdo', val: rml.heel_raise_esq_reps, unit:'reps', cls: rml.heel_raise_esq_classificacao },
+        );
         const ativos = testes.filter(t => t.val != null);
         if (!ativos.length) return null;
         return (
@@ -1894,7 +1943,7 @@ export function PortalPaciente({paciente,avaliador,clinica,avaliacoes}:Props) {
       </Secao>
 
       {(clinica||avaliador)&&(
-        <Card style={{marginBottom:24,background:'linear-gradient(135deg,#052e16,#047857)',color:'white',border:'none',boxShadow:'0 22px 50px rgba(5,95,70,.18)'}}>
+        <Card className={styles.footerCard} style={{marginBottom:24,background:'linear-gradient(135deg,#052e16,#047857)',color:'white',border:'none',boxShadow:'0 22px 50px rgba(5,95,70,.18)'}}>
           <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:18,flexWrap:'wrap'}}>
             <div style={{display:'flex',alignItems:'center',gap:14}}>
               {clinica?.logo_url&&<img src={clinica.logo_url} alt="Logo da clínica" style={{width:48,height:48,borderRadius:12,objectFit:'contain',background:'white',border:'1px solid rgba(255,255,255,.35)'}}/>}

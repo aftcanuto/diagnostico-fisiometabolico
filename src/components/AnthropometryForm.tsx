@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Input';
 import { createClient } from '@/lib/supabase/client';
 import { buildSteps } from '@/lib/steps';
-import { ENGINE_VERSION, MEASUREMENTS, METHODS, newAnthropometry, anthropometrySchema, calculateAnthropometry } from '@/lib/anthropometry';
+import { DEFAULT_ANTHROPOMETRY_METHODS, ENGINE_VERSION, MEASUREMENTS, METHODS, newAnthropometry, anthropometrySchema, calculateAnthropometry } from '@/lib/anthropometry';
+import { FAT_METHODS } from '@/lib/anthropometry/schema';
+import { EXTRA_FAT_METHODS, extraFatProfile } from '@/lib/anthropometry/fat-options';
 import AnthropometryResults, { anthropometryFormat, anthropometryDate, type AnthropometryResult, type AnthropometryHistoryEntry } from './AnthropometryResults';
 
 type InputData = ReturnType<typeof newAnthropometry>;
@@ -18,6 +20,12 @@ const statusLabels = { available: 'Consolidada', missing: 'Faltam leituras', rev
 const consolidationLabels = { none: 'Sem valor', single: 'Leitura unica', mean: 'Media', median: 'Mediana' };
 const groupLabels = { basic: 'Medidas basicas', skinfold: 'Dobras cutaneas', girth: 'Perimetros', breadth: 'Diametros osseos' };
 const methodsById = new Map(METHODS.map(method => [method.id, method]));
+const supplementalFatFolds = {
+  jacksonSuprailiac: 'Supra-ilíaca de Jackson',
+  jacksonChest: 'Peitoral de Jackson',
+  jacksonAbdomen: 'Abdominal de Jackson',
+  jacksonThigh: 'Coxa de Jackson',
+} as const;
 const methodGroups = [
   { id: 'muscle', title: 'Massa muscular', description: 'Estimativas antropometricas de massa muscular.', methods: ['martin1990', 'lee2000', 'kerrMuscle1988'] },
   { id: 'adipose', title: 'Massa adiposa anatomica', description: 'Componente anatomico de Kerr; nao equivale ao percentual de gordura quimica.', methods: ['kerrAdipose1988'] },
@@ -151,6 +159,26 @@ export default function AnthropometryForm({ avaliacaoId, initialRow }: { avaliac
   if (loading) return <p role="status">Carregando coleta V2...</p>;
   if (loadError) return <div role="alert" className="space-y-3 text-red-800"><p>{loadError}</p><Button variant="secondary" onClick={() => setAttempt(value => value + 1)}><RotateCcw size={16} />Tentar novamente</Button></div>;
   const result = calculated.result;
+  const officialFatMethod = FAT_METHODS.find(method => input.methods.includes(method));
+  const female = context?.sex === 'F';
+  const supplementalFields: (keyof typeof supplementalFatFolds)[] = female
+    ? ['jacksonSuprailiac', 'jacksonThigh']
+    : ['jacksonChest', 'jacksonAbdomen', 'jacksonThigh'];
+  const fatMethods = [
+    { id: 'siri1961', label: 'Durnin-Womersley / Rahaman', population: '16–72 anos · amostras de referência britânicas', inputs: 'Bíceps, tríceps, subescapular e crista ilíaca' },
+    { id: 'petroski1995', label: `Petroski (1995) · ${female ? 'F9' : 'M7'}`, population: `${female ? '18–51' : '18–66'} anos · adultos do Sul do Brasil`, inputs: `Subescapular, tríceps, crista ilíaca ISAK e panturrilha medial${female ? ', peso e estatura' : ''}` },
+    { id: 'jackson1980', label: `Jackson–Pollock${female ? '–Ward (1980)' : ' (1978)'} · 3 dobras`, population: `${female ? '18–55' : '18–61'} anos · ${female ? 'mulheres' : 'homens'} da amostra original dos EUA`, inputs: female ? 'Tríceps, supra-ilíaca e coxa de Jackson' : 'Peitoral, abdominal e coxa de Jackson' },
+    ...EXTRA_FAT_METHODS.flatMap(id => {
+      const profile = extraFatProfile(id, female);
+      if (!profile || !result?.results.some(row => row.id === `fatPreview_${id}`)) return [];
+      const range = profile.min !== null && profile.max !== null ? `${profile.min}–${profile.max} anos · ` : '';
+      return [{ id, label: profile.label, population: range + profile.population, inputs: profile.inputs }];
+    }),
+  ] as const;
+  function selectFatMethod(method?: typeof FAT_METHODS[number]) {
+    const methods = input.methods.filter(id => id !== 'durninWomersley1974' && !FAT_METHODS.some(fat => fat === id));
+    change({ methods: method === 'siri1961' ? [...methods, 'durninWomersley1974', method] : method ? [...methods, method] : methods });
+  }
   const steps = buildSteps(avaliacaoId, modules);
   const currentStep = steps.findIndex(step => step.key === 'antropometria');
   const previous = steps.slice(0, currentStep).reverse().find(step => step.enabled);
@@ -166,6 +194,13 @@ export default function AnthropometryForm({ avaliacaoId, initialRow }: { avaliac
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-semibold">Antropometria</h1><p className="mt-1 text-sm text-gray-600">{context && anthropometryDate(context.date)} · 26 medidas · {revision == null ? 'Nova coleta' : `Revisao ${revision}`}</p></div><Button onClick={save} disabled={saving || invalidNumber}><Save size={16} />{saving ? 'Salvando...' : 'Salvar rascunho'}</Button></header>
     {message && <p role="status" className="border-l-4 border-emerald-600 bg-emerald-50 p-3 text-sm text-emerald-900">{message}</p>}
     {saveError && <p role="alert" className="border-l-4 border-red-600 bg-red-50 p-3 text-sm text-red-900">{saveError}</p>}
+    {input.methods.length === 0 && <div role="status" className="flex flex-wrap items-center gap-3 border-l-4 border-amber-500 bg-amber-50 p-3 text-sm text-amber-950">
+      <span>Nenhum método selecionado. O laudo não exibirá os resultados derivados.</span>
+      <Button type="button" variant="secondary" disabled={saving} onClick={() => {
+        change({ methods: [...DEFAULT_ANTHROPOMETRY_METHODS] });
+        setTab('results');
+      }}>Selecionar métodos básicos</Button>
+    </div>}
     {needsRecalculation && <p role="status" className="border-l-4 border-amber-500 bg-amber-50 p-3 text-sm text-amber-950">Os resultados foram atualizados pelo motor antropometrico atual. Salve a coleta para atualizar revisao, painel, portal e PDF.</p>}
     {calculated.error && <p role="alert" className="text-sm text-red-800">{calculated.error}</p>}
     {invalidNumber && <p role="alert" className="text-sm text-red-800">Formato numerico invalido. Use virgula ou ponto decimal, sem separador de milhar.</p>}
@@ -206,17 +241,34 @@ export default function AnthropometryForm({ avaliacaoId, initialRow }: { avaliac
       </div>
       <div role="tabpanel" id="anthropometry-panel-results" aria-labelledby="anthropometry-tab-results" hidden={tab !== 'results'} className="space-y-5">
         <section className="space-y-3" data-fat-methods>
-          <h2 className="text-lg font-semibold">Percentual de gordura</h2>
-          <label className="flex items-start gap-3 rounded border border-emerald-200 bg-emerald-50 p-3 text-sm">
-            <input type="checkbox" className="mt-1" aria-label="Selecionar Durnin-Womersley/Rahaman + Siri" checked={input.methods.includes('siri1961')} onChange={event => change({ methods: event.target.checked
-              ? [...new Set([...input.methods.filter(id => id !== 'durninWomersley1974' && id !== 'siri1961'), 'durninWomersley1974', 'siri1961'])]
-              : input.methods.filter(id => id !== 'durninWomersley1974' && id !== 'siri1961') })} />
-            <span><strong>Durnin-Womersley/Rahaman + Siri</strong><span className="mt-1 block text-xs text-gray-600">Calcula a densidade com biceps, triceps, subescapular e crista iliaca e a converte em percentual de gordura. A faixa etaria define automaticamente Durnin-Rahaman ou Durnin-Womersley.</span></span>
-          </label>
-          <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
-            <label className="flex items-start gap-2 text-sm text-gray-600"><input type="checkbox" className="mt-1" checked={input.methods.includes('petroski1995')} disabled={!input.methods.includes('petroski1995')} onChange={() => change({ methods: input.methods.filter(id => id !== 'petroski1995') })} aria-label="Remover selecao antiga de Petroski" /><span><strong className="text-gray-800">Petroski</strong><span className="mt-1 block text-xs">Indisponivel neste conjunto de 26 medidas: exige local supra-iliaco especifico, sem substituicao por crista iliaca, supraespinal ou dobra abdominal.{input.methods.includes('petroski1995') ? ' Selecao antiga: desmarque para remover.' : ''}</span></span></label>
-            <label className="flex items-start gap-2 text-sm text-gray-600"><input type="checkbox" className="mt-1" checked={input.methods.includes('jackson1980')} disabled={!input.methods.includes('jackson1980')} onChange={() => change({ methods: input.methods.filter(id => id !== 'jackson1980') })} aria-label="Remover selecao antiga de Jackson, Pollock e Ward" /><span><strong className="text-gray-800">Jackson, Pollock e Ward</strong><span className="mt-1 block text-xs">Indisponivel neste conjunto de 26 medidas: os locais exatos exigidos pela equacao nao foram coletados. A dobra abdominal isolada nao completa o protocolo.{input.methods.includes('jackson1980') ? ' Selecao antiga: desmarque para remover.' : ''}</span></span></label>
+          <h2 id="anthropometry-fat-title" className="text-lg font-semibold">Equação de percentual de gordura</h2>
+          <p className="text-sm text-gray-600">Apenas o método escolhido alimenta o resumo, o laudo, o portal e a análise de IA.</p>
+          <div role="radiogroup" aria-labelledby="anthropometry-fat-title" className="space-y-2">
+            {fatMethods.map(method => {
+              const preview = result?.results.find(row => row.id === `fatPreview_${method.id}`);
+              const selected = officialFatMethod === method.id;
+              return <label key={method.id} className={`grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 rounded-md border p-3 text-sm ${selected ? 'border-emerald-600 bg-emerald-50' : 'border-gray-200 bg-white'}`}>
+                <input type="radio" name="anthropometry-fat-method" className="mt-1 accent-emerald-700" aria-label={method.label} checked={selected} onChange={() => selectFatMethod(method.id)} />
+                <span className="min-w-0"><strong>{method.label}</strong><span className="mt-1 block text-xs text-gray-600">{method.population} · {method.inputs}</span>
+                  {preview?.reason && <span className="mt-1 block text-xs text-amber-800">{preview.reason}</span>}
+                </span>
+                <output className="font-semibold tabular-nums" aria-label={`Estimativa: ${method.label}`}>{preview?.value != null ? `${anthropometryFormat(preview.value)}%` : <span className="text-xs font-medium text-gray-600">Sem cálculo</span>}</output>
+              </label>;
+            })}
+            <label className="flex cursor-pointer items-center gap-2 px-1 py-1 text-sm"><input type="radio" name="anthropometry-fat-method" className="accent-emerald-700" checked={!officialFatMethod} onChange={() => selectFatMethod()} />Sem método oficial</label>
           </div>
+          <p className="text-xs text-gray-600">A compatibilidade com a população do estudo não é inferida pelo sistema. Cabe ao avaliador decidir se a referência é adequada ao caso.</p>
+          <details className="rounded-md border border-gray-200 px-3 py-2">
+            <summary className="cursor-pointer text-sm font-medium">Dobras complementares de Jackson–Pollock (3 dobras)</summary>
+            <p className="my-2 text-xs text-gray-600">Registre o valor consolidado em milímetros apenas quando coletado no ponto do método de 3 dobras. A opção de 4 dobras usa as medidas já registradas na coleta.</p>
+            <div className="grid gap-3 sm:grid-cols-2">{supplementalFields.map(key => {
+              const label = `${supplementalFatFolds[key]} (mm)`;
+              return <Field key={key} label={label}><DecimalInput label={label} value={input.fatProtocolFolds?.[key] ?? null} onInvalid={invalid => markInvalid(key, invalid)} onChange={value => {
+                if (value != null && value <= 0) { markInvalid(key, true); return; }
+                change({ fatProtocolFolds: { petroskiSuprailiac: null, jacksonSuprailiac: null, jacksonChest: null, jacksonAbdomen: null, jacksonThigh: null, ...input.fatProtocolFolds, [key]: value } });
+              }} /></Field>;
+            })}</div>
+          </details>
         </section>
         <div className="space-y-5" data-method-groups>{methodGroups.map(group => <section key={group.id} data-method-group={group.id} className="space-y-3 border-t pt-4">
           <div><h2 className="text-lg font-semibold">{group.title}</h2><p className="mt-1 text-xs text-gray-600">{group.description}</p></div>

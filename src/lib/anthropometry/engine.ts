@@ -1,12 +1,12 @@
 import { CATALOG_VERSION, ENGINE_VERSION, MEASUREMENTS, METHODS, PHANTOM, REFERENCES, deepFreeze, type MeasurementId } from './catalog';
 import { anthropometrySchema, type AnthropometryInput } from './schema';
+import { EXTRA_FAT_METHODS, extraFatProfile } from './fat-options';
 import { consolidateMeasurement, decimalAge } from './quality';
-import { classifySomatotype, correctedGirth, durninWomersleyDensity, ectomorphy, kerrComponent, leeMuscle, martinBone, martinMuscle, mirwaldOffset, phantomZ, rochaBone, siriFatPercent, somatotypeGirth } from './formulas';
+import { classifySomatotype, correctedGirth, durninWomersleyDensity, ectomorphy, jacksonDensity, jacksonMaleDensity, kerrComponent, leeMuscle, martinBone, martinMuscle, mirwaldOffset, petroskiDensity, phantomZ, rochaBone, siriFatPercent, somatotypeGirth } from './formulas';
 import type { AnthropometryResults, CalculationContext, MeasurementQuality, Result, Status } from './types';
 
 type Options = {review?:string;block?:{status:Status;reason:string};allowNegative?:boolean;allowZero?:boolean;extra?:Result['inputs'];references?:string[]};
 const unique = <T>(values:T[]) => [...new Set(values)];
-const missingSite = 'Local suprailiaco especifico da equacao ausente no conjunto estrito de 26 medidas. Crista iliaca e supraespinal ISAK nao sao substitutos.';
 const rank:Record<Status,number> = {available:0,review:1,missing:2,invalid:3};
 
 export function calculateAnthropometry(raw:AnthropometryInput, context:CalculationContext):AnthropometryResults {
@@ -150,12 +150,65 @@ export function calculateAnthropometry(raw:AnthropometryInput, context:Calculati
   const durninAgeBlock = ageBlock ?? (age! < 16 || age! >= 73 ? {status:'missing' as const,reason:'Durnin-Womersley exige idade entre 16 e 72 anos'} : undefined);
   const durninJuvenile = age !== null && Math.floor(age) === 16;
   add('durninWomersleyDensity',durninJuvenile ? 'Densidade corporal - Durnin-Rahaman' : 'Densidade corporal - Durnin-Womersley','g/cm3','durninWomersley1974',['biceps','triceps','subscapular','iliacCrest'],v => durninWomersleyDensity({sum4:v.biceps+v.triceps+v.subscapular+v.iliacCrest,age:age!,sex:context.sex})!,{block:sexBlock ?? durninAgeBlock,extra:{age,sex:context.sex,siteEquivalence:'Crista iliaca ISAK = suprailiaca do metodo'},references:durninJuvenile ? ['DURNIN_RAHAMAN_1967'] : []});
-  add('petroskiDensity','Densidade - Petroski M7/F9','g/cm3','petroski1995',[],() => null,{block:{status:'missing',reason:missingSite},extra:{age,sex:context.sex}});
-  add('jacksonDensity','Densidade - Jackson, Pollock e Ward','g/cm3','jackson1980',[],() => null,{block:{status:'missing',reason:missingSite+(context.sex === 'M' ? ' Equacao desenvolvida para mulheres.' : '')},extra:{age,sex:context.sex}});
-  add('fatPercent',`Gordura corporal estimada - ${durninJuvenile ? 'Durnin-Rahaman' : 'Durnin-Womersley'} + Siri`,'%','siri1961',['durninWomersleyDensity'],v => siriFatPercent(v.durninWomersleyDensity));
-  add('fatMass','Massa de gordura quimica','kg','siri1961',['mass','fatPercent'],v => v.mass*v.fatPercent/100,{allowZero:true});
-  add('fatFreeMass','Massa livre de gordura quimica','kg','siri1961',['mass','fatMass'],v => v.mass-v.fatMass);
-  add('fatFreePercent','Massa livre de gordura quimica','%','siri1961',['fatPercent'],v => 100-v.fatPercent,{allowZero:true});
+  const folds = input.fatProtocolFolds;
+  const extraFolds = {
+    jacksonSuprailiac:'Supra-iliaca de Jackson',
+    jacksonChest:'Peitoral de Jackson', jacksonAbdomen:'Abdominal de Jackson', jacksonThigh:'Coxa de Jackson',
+  } as const;
+  for (const key of Object.keys(extraFolds) as (keyof typeof extraFolds)[]) {
+    const value = folds?.[key] ?? null;
+    byId.set(key,{id:key,label:extraFolds[key],value,unit:'mm',status:value == null ? 'missing' : 'available',
+      methodId:'direct',methodVersion:CATALOG_VERSION,referenceIds:[],inputs:{},
+      reason:value == null ? `Falta a dobra complementar: ${extraFolds[key]}` : '',selected:false,classification:null});
+  }
+  const female = context.sex === 'F';
+  const extrapolation = (max:number) => age !== null && (age < 18 || age >= max+1)
+    ? `Fora da faixa etaria estudada (18-${max} anos); estimativa extrapolada` : undefined;
+  const densityContext = {block:sexBlock ?? ageBlock,extra:{age,sex:context.sex}};
+  add('petroskiDensity','Densidade - Petroski M7/F9 (adaptacao)','g/cm3','petroski1995',
+    ['subscapular','triceps','iliacCrest','calfSkinfold',...(female ? ['mass','height'] : [])],
+    v => petroskiDensity({sum4:v.subscapular+v.triceps+v.iliacCrest+v.calfSkinfold,age:age!,sex:context.sex,mass:v.mass,height:v.height}),
+    {...densityContext,review:['Adaptacao: crista iliaca ISAK no lugar do ponto supra-iliaco original',extrapolation(female ? 51 : 66)].filter(Boolean).join('; ')});
+  add('jacksonDensity','Densidade - Jackson-Pollock (3 dobras)','g/cm3','jackson1980',
+    female ? ['triceps','jacksonSuprailiac','jacksonThigh'] : ['jacksonChest','jacksonAbdomen','jacksonThigh'],
+    v => female ? jacksonDensity({sum3:v.triceps+v.jacksonSuprailiac+v.jacksonThigh,age:age!})
+      : jacksonMaleDensity({sum3:v.jacksonChest+v.jacksonAbdomen+v.jacksonThigh,age:age!}),
+    {...densityContext,review:extrapolation(female ? 55 : 61),references:[female ? 'JACKSON_1980' : 'JACKSON_1978']});
+  const fatOptions = [
+    ['siri1961','durninWomersleyDensity',durninJuvenile ? 'Durnin-Rahaman' : 'Durnin-Womersley'],
+    ['petroski1995','petroskiDensity',`Petroski ${female ? 'F9' : 'M7'} (adaptacao)`],
+    ['jackson1980','jacksonDensity',`Jackson-Pollock${female ? '-Ward' : ''} (3 dobras)`],
+  ] as const;
+  const previews = new Map<string,Result>();
+  for (const [method,density,label] of fatOptions) {
+    const candidate = add(`fatPreview_${method}`,`${label} + Siri`,'%',method,[density],v => siriFatPercent(v[density]),{references:['SIRI_1961']});
+    candidate.selected = false;
+    previews.set(method,candidate);
+  }
+  for (const method of EXTRA_FAT_METHODS) {
+    const profile = extraFatProfile(method,female);
+    if (!profile || method === 'slaughter1988' && age !== null && (age < 8 || age >= 18) && !input.methods.includes(method)) continue;
+    const ageWarning = age !== null && profile.min !== null && profile.max !== null && (age < profile.min || age >= profile.max + 1)
+      ? `Fora da faixa etaria estudada (${profile.min}-${profile.max} anos); estimativa extrapolada` : undefined;
+    const candidate = add(`fatPreview_${method}`,profile.label,'%',method,profile.folds,v => {
+      const value = profile.calculate(v,profile.folds.reduce((sum,key) => sum + v[key],0),age!);
+      return value !== null && value >= 0 && value <= 100 ? value : null;
+    },{
+      ...densityContext,allowZero:true,review:[profile.review,ageWarning].filter(Boolean).join('; '),
+      references:method === 'weltman1987' ? [female ? 'WELTMAN_1988' : 'WELTMAN_1987'] : [],
+    });
+    candidate.selected = false;
+    previews.set(method,candidate);
+  }
+  const official = [...previews.values()].find(row => input.methods.includes(row.methodId));
+  const fatMethod = official?.methodId ?? 'siri1961';
+  const officialResult = add('fatPercent',official ? `Gordura corporal estimada - ${official.label}` : 'Gordura corporal estimada','%',fatMethod,[],() => official?.value ?? null,{
+    allowZero:true,block:official ? undefined : {status:'missing',reason:'Nenhuma equacao de gordura selecionada pelo avaliador'},
+  });
+  if (official) Object.assign(officialResult,{value:official.value,status:official.status,reason:official.reason,referenceIds:official.referenceIds,inputs:official.inputs});
+  add('fatMass','Massa de gordura quimica','kg',fatMethod,['mass','fatPercent'],v => v.mass*v.fatPercent/100,{allowZero:true});
+  add('fatFreeMass','Massa livre de gordura quimica','kg',fatMethod,['mass','fatMass'],v => v.mass-v.fatMass);
+  add('fatFreePercent','Massa livre de gordura quimica','%',fatMethod,['fatPercent'],v => 100-v.fatPercent,{allowZero:true});
 
   const maturityBlock = sexBlock ?? ageBlock ?? (age! < 8 || age! > 16 ? {status:'review' as const,reason:'Mirwald indisponivel fora de 8-16 anos; nao aplicar a adultos'} : undefined);
   const maturity = add('maturityOffset','Anos em relacao ao PVC estimado','anos','mirwald2002',['height','sittingHeight','mass'],v => mirwaldOffset({height:v.height,sittingHeight:v.sittingHeight,mass:v.mass,age:age!,sex:context.sex}),{allowNegative:true,allowZero:true,review:'Estimativa limitada mesmo entre 8-16 anos, especialmente distante do PVC; nao e idade ossea ou diagnostico puberal',block:maturityBlock,extra:{age,sex:context.sex}});

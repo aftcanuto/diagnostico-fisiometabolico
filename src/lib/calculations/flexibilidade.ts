@@ -6,6 +6,74 @@
 
 type Sexo = 'M' | 'F';
 
+export type ClassificacaoLungeDistancia =
+  | 'Muito baixo' | 'Baixo' | 'Levemente baixo' | 'Normal'
+  | 'Levemente alto' | 'Alto' | 'Muito alto';
+
+type FaixaLunge = [number, number, number, number, number, number];
+
+// Weight-Bearing Lunge Test (cm), categorias percentilicas por idade e sexo.
+// McBride et al., Musculoskelet Sci Pract. 2026; doi:10.1016/j.msksp.2026.103525.
+const LUNGE_M: Record<string, FaixaLunge> = {
+  '18-29': [4.7, 7.2, 8.0, 13.2, 14.2, 22.1],
+  '30-39': [4.3, 7.3, 8.8, 14.0, 15.1, 20.5],
+  '40-49': [6.1, 7.7, 8.0, 14.0, 14.8, 18.0],
+  '50-59': [4.9, 7.0, 7.5, 13.8, 15.5, 17.8],
+  '60-69': [4.2, 6.4, 7.0, 10.6, 12.5, 17.2],
+  '70-79': [2.0, 5.0, 5.8, 9.9, 10.0, 11.0],
+  '80+': [3.2, 4.8, 5.0, 8.0, 8.4, 11.8],
+};
+
+const LUNGE_F: Record<string, FaixaLunge> = {
+  '18-29': [4.7, 9.0, 9.8, 12.8, 13.7, 17.9],
+  '30-39': [4.9, 7.6, 9.8, 13.8, 14.0, 17.9],
+  '40-49': [4.6, 7.8, 8.6, 13.0, 13.5, 14.5],
+  '50-59': [4.0, 7.0, 7.5, 11.5, 11.9, 14.5],
+  '60-69': [2.2, 5.8, 7.0, 9.0, 10.1, 13.8],
+  '70-79': [2.0, 4.0, 5.0, 8.0, 9.0, 10.8],
+  '80+': [0.3, 4.7, 5.0, 6.2, 7.0, 10.8],
+};
+
+function faixaEtariaLunge(idade: number): string {
+  if (idade < 30) return '18-29';
+  if (idade < 40) return '30-39';
+  if (idade < 50) return '40-49';
+  if (idade < 60) return '50-59';
+  if (idade < 70) return '60-69';
+  if (idade < 80) return '70-79';
+  return '80+';
+}
+
+export function classificarLungeDistancia(cm: number | null, sexo: Sexo, idade: number): ClassificacaoLungeDistancia | null {
+  if (cm == null || !Number.isFinite(cm) || idade < 18) return null;
+  const limites = (sexo === 'F' ? LUNGE_F : LUNGE_M)[faixaEtariaLunge(idade)];
+  const categorias: ClassificacaoLungeDistancia[] = ['Muito baixo','Baixo','Levemente baixo','Normal','Levemente alto','Alto','Muito alto'];
+  const indice = limites.findIndex(limite => cm < limite);
+  return categorias[indice === -1 ? 6 : indice];
+}
+
+export type ClassificacaoLungeGraus = 'Mobilidade reduzida no critério operacional' | 'Acima do critério operacional';
+
+/**
+ * O limiar de 35 graus foi usado como criterio operacional de mobilidade
+ * reduzida em estudos com inclinometro na tibia. Nao e um corte diagnostico
+ * universal e depende da posicao do instrumento e do protocolo.
+ */
+export function classificarLungeGraus(graus: number | null): ClassificacaoLungeGraus | null {
+  if (graus == null || !Number.isFinite(graus)) return null;
+  return graus <= 35 ? 'Mobilidade reduzida no critério operacional' : 'Acima do critério operacional';
+}
+
+export function assimetriaLunge(direito: number | null, esquerdo: number | null): number | null {
+  if (direito == null || esquerdo == null || Math.max(direito, esquerdo) <= 0) return null;
+  return Math.round((Math.abs(direito - esquerdo) / Math.max(direito, esquerdo)) * 1000) / 10;
+}
+
+export function diferencaLungeGraus(direito: number | null, esquerdo: number | null): number | null {
+  if (direito == null || esquerdo == null) return null;
+  return Math.round(Math.abs(direito - esquerdo) * 10) / 10;
+}
+
 interface ClassificacaoWells {
   classificacao: string;
   percentil: string;

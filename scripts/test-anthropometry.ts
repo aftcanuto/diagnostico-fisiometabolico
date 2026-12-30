@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  CORRECTED_GIRTH_RESULT_IDS, MEASUREMENTS, REGIONAL_DISTRIBUTION_RESULT_IDS, calculateAnthropometry, compareAnthropometry, legacyProjection,
+  CORRECTED_GIRTH_RESULT_IDS, MEASUREMENTS, REGIONAL_DISTRIBUTION_RESULT_IDS, anthropometrySchema, calculateAnthropometry, compareAnthropometry, legacyProjection,
   newAnthropometry, selectedReferences,
 } from '../src/lib/anthropometry';
 import { hasLegacyAnthropometryData } from '../src/lib/anthropometry-record';
@@ -17,6 +17,7 @@ assert.equal(hasLegacyAnthropometryData({ peso: 80 }), true);
 assert.equal(hasLegacyAnthropometryData({ registro_v2: { version: 2 }, peso: 80 }), false);
 
 const input = newAnthropometry();
+assert.deepEqual(input.methods, ['direct', 'indices', 'phantom', 'heathCarter']);
 const values: Record<string, number> = {
   mass: 76, height: 178, sittingHeight: 92, armSpan: 181,
   triceps: 12, subscapular: 14, biceps: 6, iliacCrest: 15,
@@ -43,10 +44,60 @@ assert.equal(Object.keys(result.measurements).length, 26);
 assert.equal(result.measurements.bimalleolar.label, 'Diametro bimaleolar');
 assert.equal(result.measurements.mass.consolidation, 'mean');
 assert.ok(Math.abs(result.measurements.mass.value! - 76.076) < 1e-10);
-assert.equal(result.results.find(item => item.id === 'petroskiDensity')?.status, 'missing');
+assert.equal(result.results.find(item => item.id === 'petroskiDensity')?.status, 'review');
 assert.ok((result.results.find(item => item.id === 'durninWomersleyDensity')?.value ?? 0) > 1);
 assert.ok((result.results.find(item => item.id === 'fatPercent')?.value ?? 0) > 0);
 assert.equal(result.results.find(item => item.id === 'fatPercent')?.status, 'available');
+const fatComparisonInput = anthropometrySchema.parse({
+  ...input, methods: ['direct', 'petroski1995'],
+  fatProtocolFolds: { petroskiSuprailiac: 17, jacksonSuprailiac: 15, jacksonChest: 9, jacksonAbdomen: 19, jacksonThigh: 16 },
+});
+const findFat = (snapshot: typeof result, id: string) => snapshot.results.find(item => item.id === id)!;
+for (const sex of ['M', 'F'] as const) {
+  const selected = calculateAnthropometry(fatComparisonInput, { ...context, sex });
+  for (const method of ['siri1961', 'petroski1995', 'jackson1980']) {
+    const preview = findFat(selected, `fatPreview_${method}`);
+    assert.ok(preview.value != null && preview.value > 0, method);
+    assert.equal(preview.selected, false);
+  }
+  const official = findFat(selected, 'fatPercent');
+  const sum = selected.measurements.subscapular.value! + selected.measurements.triceps.value! + selected.measurements.iliacCrest.value! + selected.measurements.calfSkinfold.value!;
+  const age = Number(findFat(selected, 'petroskiDensity').inputs.age);
+  const expectedDensity = sex === 'M'
+    ? 1.10726863 - .00081201 * sum + .00000212 * sum ** 2 - .00041761 * age
+    : 1.02902361 - .00067159 * sum + .00000242 * sum ** 2 - .00026073 * age
+      - .00056009 * selected.measurements.mass.value! + .00054649 * selected.measurements.height.value!;
+  assert.ok(Math.abs(official.value! - (495 / expectedDensity - 450)) < 1e-10);
+  assert.equal(legacyProjection(fatComparisonInput, selected).percentual_gordura, official.value);
+  const jackson = calculateAnthropometry({ ...fatComparisonInput, methods: ['jackson1980'] }, { ...context, sex });
+  assert.equal(legacyProjection(fatComparisonInput, jackson).percentual_gordura, findFat(jackson, 'fatPreview_jackson1980').value);
+  assert.ok(findFat(jackson, 'fatPercent').referenceIds.includes(sex === 'M' ? 'JACKSON_1978' : 'JACKSON_1980'));
+}
+const extrapolated = calculateAnthropometry(fatComparisonInput, { ...context, birthDate: '1950-01-01' });
+assert.equal(findFat(extrapolated, 'fatPercent').status, 'review');
+assert.match(findFat(extrapolated, 'fatPercent').reason, /Fora da faixa etaria/);
+assert.ok(legacyProjection(fatComparisonInput, extrapolated).percentual_gordura! > 0);
+const missingProtocolInput = structuredClone(fatComparisonInput);
+missingProtocolInput.measurements.iliacCrest.readings = [null, null, null];
+const missingProtocol = calculateAnthropometry(missingProtocolInput, context);
+assert.equal(legacyProjection(missingProtocolInput, missingProtocol).percentual_gordura, null, 'Nao substituir por outra dobra nem imputar zero');
+assert.ok(findFat(missingProtocol, 'fatPreview_jackson1980').value! > 0);
+assert.equal(findFat(missingProtocol, 'fatPreview_siri1961').value, null);
+const extraChoice = calculateAnthropometry({...fatComparisonInput, methods:['jacksonFourSite']},context);
+assert.equal(findFat(extraChoice, 'fatPercent').value, findFat(extraChoice, 'fatPreview_jacksonFourSite').value);
+assert.equal(findFat(extraChoice, 'fatPreview_jacksonFourSite').selected, false);
+assert.equal(findFat(extraChoice, 'fatPercent').selected, true);
+assert.ok(findFat(extraChoice, 'fatPercent').value! > 0);
+assert.equal(extraChoice.results.some(item => item.id === 'fatPreview_slaughter1988'), false);
+for (const method of ['guedes1985','jacksonFourSite','faulkner1968','weltman1987','katch1973','withers1987','yuhasz1974']) {
+  const selected = calculateAnthropometry({...fatComparisonInput,methods:[method]},context);
+  const preview = findFat(selected,`fatPreview_${method}`);
+  assert.ok(preview.value !== null && preview.value > 0, method);
+  assert.equal(legacyProjection(fatComparisonInput, selected).percentual_gordura, preview.value);
+}
+const teenager = calculateAnthropometry({...fatComparisonInput, methods:['slaughter1988']},{...context,birthDate:'2012-01-01'});
+assert.equal(findFat(teenager,'fatPercent').value, .735 * (teenager.measurements.triceps.value! + teenager.measurements.calfSkinfold.value!) + 1);
+assert.equal(legacyProjection(fatComparisonInput, calculateAnthropometry({ ...fatComparisonInput, methods: ['direct'] }, context)).percentual_gordura, null);
 const waistHeightRatio = result.results.find(item => item.id === 'waistHeightRatio');
 assert.equal(waistHeightRatio?.label, 'Relacao cintura minima/estatura');
 assert.ok(Math.abs(waistHeightRatio!.value! - result.measurements.waist.value! / result.measurements.height.value!) < 1e-12);

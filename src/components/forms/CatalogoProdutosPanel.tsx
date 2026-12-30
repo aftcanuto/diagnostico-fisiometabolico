@@ -35,6 +35,8 @@ const VAZIO = {
   cupom_ativo: false,
   cupom_validade: '',
   cupom_limite_usos: '',
+  categoria: 'Outros',
+  tipo_comercial: 'servico',
   ativo: true,
   destaque: false,
   ordem: 0,
@@ -42,6 +44,15 @@ const VAZIO = {
   agenda_horarios: {},
   agenda_horarios_texto: '',
 };
+
+const CATEGORIAS_INICIAIS = [
+  'Consultas e acompanhamento',
+  'Composição corporal',
+  'Força e desempenho',
+  'Cardiorrespiratório',
+  'Movimento e corrida',
+  'Outros',
+];
 
 export function CatalogoProdutosPanel({ clinicaId, catalogoHref }: { clinicaId: string; catalogoHref: string }) {
   const supabase = useMemo(() => createClient(), []);
@@ -94,6 +105,8 @@ export function CatalogoProdutosPanel({ clinicaId, catalogoHref }: { clinicaId: 
       cupom_ativo: !!produto.cupom_ativo,
       cupom_validade: produto.cupom_validade ?? '',
       cupom_limite_usos: produto.cupom_limite_usos ?? '',
+      categoria: produto.categoria?.trim() || 'Outros',
+      tipo_comercial: produto.tipo_comercial === 'combo' ? 'combo' : 'servico',
       agenda_horarios: normalizarAgendaHorarios(produto.agenda_horarios),
       agenda_horarios_texto: agendaParaTexto(produto.agenda_horarios),
     });
@@ -130,6 +143,8 @@ export function CatalogoProdutosPanel({ clinicaId, catalogoHref }: { clinicaId: 
       cupom_ativo: !!selecionado.cupom_ativo,
       cupom_validade: selecionado.cupom_validade || null,
       cupom_limite_usos: selecionado.cupom_limite_usos === '' ? null : Number(selecionado.cupom_limite_usos),
+      categoria: selecionado.categoria?.trim() || 'Outros',
+      tipo_comercial: selecionado.tipo_comercial === 'combo' ? 'combo' : 'servico',
       ativo: !!selecionado.ativo,
       destaque: !!selecionado.destaque,
       ordem: Number(selecionado.ordem || 0),
@@ -185,6 +200,10 @@ export function CatalogoProdutosPanel({ clinicaId, catalogoHref }: { clinicaId: 
     () => normalizarAgendaHorarios(textoParaAgenda(selecionado.agenda_horarios_texto)),
     [selecionado.agenda_horarios_texto]
   );
+  const categoriasDisponiveis = useMemo(() => [...new Set([
+    ...CATEGORIAS_INICIAIS,
+    ...produtos.map(produto => String(produto.categoria ?? '').trim()).filter(Boolean),
+  ])].sort((a, b) => a.localeCompare(b, 'pt-BR')), [produtos]);
 
   function adicionarDataAgenda() {
     const data = normalizarDataAgenda(novaDataAgenda);
@@ -240,7 +259,8 @@ export function CatalogoProdutosPanel({ clinicaId, catalogoHref }: { clinicaId: 
               >
                 <div className="font-semibold text-slate-800">{produto.nome}</div>
                 <div className="mt-0.5 text-xs text-slate-500">
-                  {produto.destaque ? 'Destaque · ' : ''}{produto.ativo ? 'Ativo' : 'Inativo'}
+                  {produto.tipo_comercial === 'combo' ? 'Combo · ' : ''}{produto.destaque ? 'Destaque · ' : ''}{produto.ativo ? 'Ativo' : 'Inativo'}
+                  {produto.categoria ? ` · ${produto.categoria}` : ''}
                   {produto.preco_sob_consulta ? ' · Sob consulta' : produto.preco != null ? ` · ${moeda(produto.preco)}` : ''}
                 </div>
               </button>
@@ -257,13 +277,36 @@ export function CatalogoProdutosPanel({ clinicaId, catalogoHref }: { clinicaId: 
               <Field label="Nome *"><Input value={selecionado.nome ?? ''} onChange={e => setSelecionado((s: any) => ({ ...s, nome: e.target.value }))} /></Field>
               <Field label="Selo comercial"><Input value={selecionado.selo ?? ''} onChange={e => setSelecionado((s: any) => ({ ...s, selo: e.target.value }))} placeholder="Ex.: Mais completo, Performance" /></Field>
             </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <Field label="Tipo na vitrine">
+                <select
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm"
+                  value={selecionado.tipo_comercial ?? 'servico'}
+                  onChange={e => setSelecionado((s: any) => ({ ...s, tipo_comercial: e.target.value }))}
+                >
+                  <option value="servico">Serviço individual</option>
+                  <option value="combo">Combo</option>
+                </select>
+              </Field>
+              <Field label="Categoria">
+                <Input
+                  list="catalogo-categorias"
+                  value={selecionado.categoria ?? ''}
+                  onChange={e => setSelecionado((s: any) => ({ ...s, categoria: e.target.value }))}
+                  placeholder="Escolha ou escreva uma categoria"
+                />
+                <datalist id="catalogo-categorias">
+                  {categoriasDisponiveis.map(categoria => <option key={categoria} value={categoria} />)}
+                </datalist>
+              </Field>
+            </div>
             <Field label="Subtítulo"><Input value={selecionado.subtitulo ?? ''} onChange={e => setSelecionado((s: any) => ({ ...s, subtitulo: e.target.value }))} /></Field>
             <Field label="Descrição comercial"><Textarea value={selecionado.descricao ?? ''} onChange={e => setSelecionado((s: any) => ({ ...s, descricao: e.target.value }))} /></Field>
             <div className="grid gap-4 md:grid-cols-2">
               <Field label="Itens inclusos, um por linha"><Textarea value={selecionado.itens_texto ?? ''} onChange={e => setSelecionado((s: any) => ({ ...s, itens_texto: e.target.value }))} /></Field>
               <Field label="Benefícios, um por linha"><Textarea value={selecionado.beneficios_texto ?? ''} onChange={e => setSelecionado((s: any) => ({ ...s, beneficios_texto: e.target.value }))} /></Field>
             </div>
-            <Field label="Avaliações do pacote, uma por linha">
+            <Field label={`${selecionado.tipo_comercial === 'combo' ? 'Serviços do combo' : 'Avaliações do pacote'}, um por linha`}>
               <Textarea
                 value={selecionado.pacote_itens_texto ?? ''}
                 onChange={e => setSelecionado((s: any) => ({ ...s, pacote_itens_texto: e.target.value }))}
@@ -484,7 +527,7 @@ export function CatalogoProdutosPanel({ clinicaId, catalogoHref }: { clinicaId: 
             </div>
             <div className="flex flex-wrap gap-5">
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!selecionado.ativo} onChange={e => setSelecionado((s: any) => ({ ...s, ativo: e.target.checked }))} /> Ativo na vitrine</label>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!selecionado.destaque} onChange={e => setSelecionado((s: any) => ({ ...s, destaque: e.target.checked }))} /> Destacar</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!selecionado.destaque} onChange={e => setSelecionado((s: any) => ({ ...s, destaque: e.target.checked }))} /> Exibir em Destaques</label>
             </div>
             <div className="flex justify-between">
               {selecionado.id ? <Button variant="danger" onClick={excluir}><Trash2 className="h-4 w-4" /> Excluir</Button> : <div />}

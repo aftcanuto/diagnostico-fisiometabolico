@@ -19,6 +19,12 @@ export function isGlobalConclusionComplete(value: unknown): boolean {
     && isGlobalConclusionSupportComplete(content);
 }
 
+export function isGeneratedGlobalReportComplete(value: unknown, stopReason: string | null): boolean {
+  return (stopReason === 'end_turn' || stopReason === 'stop')
+    && isGlobalConclusionComplete(value)
+    && /[.!?][”"')\]]*$/.test((value as GlobalConclusionContent & { relatorio_global: string }).relatorio_global.trim());
+}
+
 export function isGlobalConclusionSupportComplete(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const content = value as GlobalConclusionContent;

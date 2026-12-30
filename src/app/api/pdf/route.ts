@@ -7,6 +7,7 @@ import { calcIdade } from '@/lib/calculations/antropometria';
 import { launchPdfBrowser } from '@/lib/pdf/browser';
 import { prepararPaginacaoLaudo } from '@/lib/pdf/pagination';
 import { hidratarImagensBiomecanicaParaPdf } from '@/lib/pdf/images';
+import { activityProfileFromAnamnesis } from '@/lib/pdf/activity-profile';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -66,7 +67,7 @@ export async function GET(req: NextRequest) {
     const [
       sinais_vitais, posturografia, termografia, jump_test, bioimpedancia,
       antropometria, forca, flexibilidade, rml, cardio, biomecanica,
-      planoAlimentar, scoresRow, avaliador, clinica, analises,
+      planoAlimentar, anamnese, scoresRow, avaliador, clinica, analises,
     ] = await Promise.all([
       admin.from('sinais_vitais').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle(),
       admin.from('posturografia').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle(),
@@ -80,6 +81,7 @@ export async function GET(req: NextRequest) {
       admin.from('cardiorrespiratorio').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle(),
       admin.from('biomecanica_corrida').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle(),
       admin.from('plano_alimentar_avaliacoes').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle(),
+      admin.from('anamnese').select('respostas').eq('avaliacao_id', avaliacaoId).maybeSingle(),
       admin.from('scores').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle(),
       admin.from('avaliadores').select('nome, crefito_crm, especialidade').eq('id', aval.avaliador_id).maybeSingle(),
       aval.clinica_id
@@ -132,7 +134,7 @@ export async function GET(req: NextRequest) {
         cpf: aval.pacientes.cpf ?? null,
       },
       avaliador: escolherAvaliador(avaliador.data, null, user.email),
-      avaliacao: { data: aval.data, tipo: aval.tipo },
+      avaliacao: { data: aval.data, tipo: aval.tipo, perfil_atividade: activityProfileFromAnamnesis(anamnese.data) },
       modulos: aval.modulos_selecionados,
       dados: {
         sinais_vitais: sinais_vitais.data,

@@ -9,7 +9,7 @@ import { buildSteps } from '@/lib/steps';
 import { buscarModulo, upsertModulo, upsertScores } from '@/lib/modulos';
 import { useAutoSave } from '@/lib/useAutoSave';
 import { createClient } from '@/lib/supabase/client';
-import { calcularRML, PROTOCOLOS_RML } from '@/lib/calculations/rml';
+import { assimetriaHeelRaise, calcularRML, classificarHeelRaise, PROTOCOLOS_RML, referenciaHeelRaise } from '@/lib/calculations/rml';
 import { Info, CheckCircle2 } from 'lucide-react';
 
 /* ── Cores de classificação ─────────────────────────────────────────────────── */
@@ -73,6 +73,8 @@ export default function RMLPage(props: { params: Promise<{ id: string }> }) {
   const [abdPranchaSeg, setAbdPranchaSeg] = useState('');
   const [mmiiAgachReps, setMmiiAgachReps] = useState('');
   const [mmiiWallsitSeg, setMmiiWallsitSeg] = useState('');
+  const [heelRaiseDir, setHeelRaiseDir] = useState('');
+  const [heelRaiseEsq, setHeelRaiseEsq] = useState('');
 
   // Idoso
   const [idosoSlReps, setIdosoSlReps]         = useState('');
@@ -96,6 +98,8 @@ export default function RMLPage(props: { params: Promise<{ id: string }> }) {
     mmii_wallsit_seg: mmiiWallsitSeg  ? Number(mmiiWallsitSeg)  : undefined,
     idoso_sl_reps:    idosoSlReps     ? Number(idosoSlReps)     : undefined,
     idoso_armcurl_reps: idosoArmcurlReps ? Number(idosoArmcurlReps) : undefined,
+    heel_raise_dir_reps: heelRaiseDir ? Number(heelRaiseDir) : undefined,
+    heel_raise_esq_reps: heelRaiseEsq ? Number(heelRaiseEsq) : undefined,
   });
 
   // Carregar dados salvos
@@ -127,6 +131,8 @@ export default function RMLPage(props: { params: Promise<{ id: string }> }) {
       setAbdPranchaSeg(d.abd_prancha_seg?.toString() ?? '');
       setMmiiAgachReps(d.mmii_agach_reps?.toString() ?? '');
       setMmiiWallsitSeg(d.mmii_wallsit_seg?.toString() ?? '');
+      setHeelRaiseDir(d.heel_raise_dir_reps?.toString() ?? '');
+      setHeelRaiseEsq(d.heel_raise_esq_reps?.toString() ?? '');
       setIdosoSlReps(d.idoso_sl_reps?.toString() ?? '');
       setIdosoArmcurlReps(d.idoso_armcurl_reps?.toString() ?? '');
       setObservacoes(d.observacoes ?? '');
@@ -135,6 +141,10 @@ export default function RMLPage(props: { params: Promise<{ id: string }> }) {
   }, [avalId]);
 
   // Payload para salvar
+  const heelDirValue = heelRaiseDir === '' ? null : Number(heelRaiseDir);
+  const heelEsqValue = heelRaiseEsq === '' ? null : Number(heelRaiseEsq);
+  const heelDirRef = referenciaHeelRaise(sexo, idade, 'D');
+  const heelEsqRef = referenciaHeelRaise(sexo, idade, 'E');
   const payload = {
     categoria,
     mmss_modalidade:          mmssModalidade || null,
@@ -152,6 +162,13 @@ export default function RMLPage(props: { params: Promise<{ id: string }> }) {
     idoso_sl_classificacao:   resultado.idoso_sl_classificacao ?? null,
     idoso_armcurl_reps:       idosoArmcurlReps ? Number(idosoArmcurlReps) : null,
     idoso_armcurl_classificacao: resultado.idoso_armcurl_classificacao ?? null,
+    heel_raise_dir_reps: heelDirValue,
+    heel_raise_esq_reps: heelEsqValue,
+    heel_raise_dir_classificacao: classificarHeelRaise(heelDirValue, heelDirRef),
+    heel_raise_esq_classificacao: classificarHeelRaise(heelEsqValue, heelEsqRef),
+    heel_raise_dir_mediana: heelDirValue == null ? null : heelDirRef.mediana,
+    heel_raise_esq_mediana: heelEsqValue == null ? null : heelEsqRef.mediana,
+    heel_raise_assimetria_pct: assimetriaHeelRaise(heelDirValue, heelEsqValue),
     score:                    resultado.score,
     observacoes:              observacoes || null,
   };
@@ -424,6 +441,30 @@ export default function RMLPage(props: { params: Promise<{ id: string }> }) {
             </Card>
           </>
         )}
+
+        <Card>
+          <CardHeader><CardTitle>Resistência da panturrilha — Single-Leg Heel-Rise Test</CardTitle></CardHeader>
+          <CardBody className="space-y-4">
+            <ProtocoloCard proto={PROTOCOLOS_RML.heel_raise_unipodal} />
+            <p className="text-sm text-gray-500">Avalia a resistência funcional do tríceps sural (gastrocnêmio e sóleo) e a função do complexo tornozelo-pé. O resultado isolado não diagnostica lesão do tendão de Aquiles.</p>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Lado direito (repetições válidas)">
+                <Input type="number" min="0" value={heelRaiseDir} onChange={e => setHeelRaiseDir(e.target.value)} placeholder="0" />
+              </Field>
+              <Field label="Lado esquerdo (repetições válidas)">
+                <Input type="number" min="0" value={heelRaiseEsq} onChange={e => setHeelRaiseEsq(e.target.value)} placeholder="0" />
+              </Field>
+            </div>
+            {(heelDirValue != null || heelEsqValue != null) && (
+              <div className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 bg-gray-50 p-4 sm:grid-cols-3">
+                <div><div className="text-xs text-gray-500">Direito · mediana {heelDirRef.mediana}</div><div className="text-sm font-semibold text-gray-800">{classificarHeelRaise(heelDirValue, heelDirRef) ?? '—'}</div></div>
+                <div><div className="text-xs text-gray-500">Esquerdo · mediana {heelEsqRef.mediana}</div><div className="text-sm font-semibold text-gray-800">{classificarHeelRaise(heelEsqValue, heelEsqRef) ?? '—'}</div></div>
+                <div><div className="text-xs text-gray-500">Diferença bilateral</div><div className="text-sm font-semibold text-gray-800">{assimetriaHeelRaise(heelDirValue, heelEsqValue) == null ? '—' : `${assimetriaHeelRaise(heelDirValue, heelEsqValue)}%`}</div></div>
+              </div>
+            )}
+            <p className="text-xs text-gray-500">Referência: Hébert-Losier et al. (2017), intervalo de 2,5 a 97,5 percentis por sexo e década etária. Compare os lados de forma descritiva; não há corte universal de assimetria.</p>
+          </CardBody>
+        </Card>
 
         {/* Observações */}
         <Card>

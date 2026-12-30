@@ -5,7 +5,8 @@ import { Button } from './ui/Button';
 import { Textarea } from './ui/Input';
 import { Sparkles, Loader2, Check, Edit3, Save, X } from 'lucide-react';
 import { hasUsableGlobalConclusion } from '@/lib/ai/global-conclusion';
-import { hasUsableAnalysisContent } from '@/lib/ai/analysis-content';
+import { hasCompleteModuleAnalysisContent, hasUsableAnalysisContent } from '@/lib/ai/analysis-content';
+import { CONTEXTO_AVALIADOR_MAX } from '@/lib/ai/evidence';
 
 const MODULOS: { tipo: string; label: string }[] = [
   { tipo: 'anamnese', label: 'Anamnese' },
@@ -33,12 +34,15 @@ interface Props {
 export function AnalisesIAPanel({ avaliacaoId, modulosDisponiveis, temMultiplasAvaliacoes }: Props) {
   const [analises, setAnalises] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState<string | null>(null);
+  const [contextoAvaliador, setContextoAvaliador] = useState('');
+  const [erros, setErros] = useState<Record<string, string>>({});
   const [editando, setEditando] = useState<string | null>(null);
   const [rascunho, setRascunho] = useState<string>('');
   const [rascunhoPaciente, setRascunhoPaciente] = useState<string>('');
   const [rascunhoPlano, setRascunhoPlano] = useState<string>('');
 
   useEffect(() => {
+    setContextoAvaliador('');
     fetch(`/api/ia/editar?avaliacaoId=${encodeURIComponent(avaliacaoId)}`, { cache: 'no-store' })
       .then(async res => {
         const json = await res.json().catch(() => ({}));
@@ -57,16 +61,30 @@ export function AnalisesIAPanel({ avaliacaoId, modulosDisponiveis, temMultiplasA
 
   async function gerar(tipo: string) {
     setLoading(tipo);
+    setErros(a => ({ ...a, [tipo]: '' }));
     try {
       const res = await fetch('/api/ia/gerar', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ avaliacaoId, tipo }),
+        body: JSON.stringify({ avaliacaoId, tipo, contextoAvaliador }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? 'Erro');
-      setAnalises(a => ({ ...a, [tipo]: { tipo, conteudo: json.conteudo } }));
-    } catch (e: any) {
-      alert(e.message);
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error ?? 'O servidor não concluiu a geração. Tente novamente.');
+      const conteudo = json?.conteudo;
+      const valido = tipo === 'conclusao_global' ? hasUsableGlobalConclusion({ conteudo })
+        : tipo === 'evolucao' ? hasUsableAnalysisContent(conteudo)
+        : hasCompleteModuleAnalysisContent(conteudo);
+      if (!valido) throw new Error('A IA não devolveu uma análise completa. Tente gerar novamente.');
+      const limpaEdicao = ['jump_test', 'antropometria', 'conclusao_global', 'evolucao'].includes(tipo);
+      setAnalises(a => ({
+        ...a,
+        [tipo]: {
+          ...a[tipo], tipo, conteudo,
+          ...(conteudo?.versao_paciente ? { conteudo_paciente: { texto: conteudo.versao_paciente } } : {}),
+          ...(limpaEdicao ? { texto_editado: null, texto_paciente_editado: null } : {}),
+        },
+      }));
+    } catch (e) {
+      setErros(a => ({ ...a, [tipo]: e instanceof Error ? e.message : 'Não foi possível gerar a análise.' }));
     } finally { setLoading(null); }
   }
 
@@ -116,10 +134,13 @@ export function AnalisesIAPanel({ avaliacaoId, modulosDisponiveis, temMultiplasA
         </CardTitle>
       </CardHeader>
       <CardBody className="space-y-3">
-        <p className="text-sm text-slate-500">
-          Gere interpretações, riscos e recomendações para cada módulo.
-          Você pode revisar e editar antes de incluir no relatório.
-        </p>
+        <div>
+          <label htmlFor="ia-contexto-avaliador" className="mb-1 block text-sm font-medium">Contexto clínico e esportivo (opcional)</label>
+          <Textarea id="ia-contexto-avaliador" value={contextoAvaliador}
+            onChange={event => setContextoAvaliador(event.target.value)} maxLength={CONTEXTO_AVALIADOR_MAX}
+            placeholder="Pergunta clínica, sintomas atuais, modalidade, objetivo, carga recente ou restrições." />
+          <p className="mt-1 text-xs text-slate-500">Enviado à IA nesta geração. A nota não é salva nem exibida diretamente no laudo ou portal.</p>
+        </div>
 
         {MODULOS.filter(m => isDisponivel(m.tipo)).map(m => {
           const a = analises[m.tipo];
@@ -143,16 +164,18 @@ export function AnalisesIAPanel({ avaliacaoId, modulosDisponiveis, temMultiplasA
                     <Button size="sm" variant="ghost" onClick={() => {
                       setEditando(m.tipo);
                       setRascunho(a.texto_editado || renderizarTextoBase(a.conteudo));
-                      setRascunhoPaciente(a.texto_paciente_editado || renderizarTextoBase(a.conteudo_paciente) || resumirParaPaciente(a.texto_editado || renderizarTextoBase(a.conteudo)));
+                      setRascunhoPaciente(a.texto_paciente_editado || renderizarTextoBase(a.conteudo_paciente) || a.conteudo?.versao_paciente
+                        || (m.tipo === 'conclusao_global' ? a.conteudo?.relatorio_global : '') || '');
                       setRascunhoPlano(renderizarTextoBase(a.plano_acao));
                     }}><Edit3 className="w-3 h-3" /></Button>
                   )}
-                  <Button size="sm" variant="secondary" onClick={() => gerar(m.tipo)} disabled={loading === m.tipo}>
+                  <Button size="sm" variant="secondary" onClick={() => gerar(m.tipo)} disabled={loading !== null}>
                     {loading === m.tipo ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
                     {gerada ? 'Regerar' : 'Gerar'}
                   </Button>
                 </div>
               </div>
+              {erros[m.tipo] && <p role="alert" className="mt-2 text-sm text-red-700">{erros[m.tipo]}</p>}
 
               {ed && (
                 <div className="mt-3 space-y-2">
@@ -161,7 +184,7 @@ export function AnalisesIAPanel({ avaliacaoId, modulosDisponiveis, temMultiplasA
                     <Textarea value={rascunho} onChange={e => setRascunho(e.target.value)} className="min-h-[160px] text-sm" />
                   </div>
                   <div>
-                    <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Versão simplificada para paciente/PDF</div>
+                    <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{m.tipo === 'conclusao_global' ? 'Versão para paciente e laudo' : 'Síntese técnico-clínica para o laudo'}</div>
                     <Textarea value={rascunhoPaciente} onChange={e => setRascunhoPaciente(e.target.value)} className="min-h-[120px] text-sm" />
                   </div>
                   {m.tipo === 'conclusao_global' && (
@@ -182,7 +205,7 @@ export function AnalisesIAPanel({ avaliacaoId, modulosDisponiveis, temMultiplasA
                 </div>
               )}
 
-              {gerada && !ed && <AnaliseConteudo a={a} />}
+              {gerada && !ed && <AnaliseConteudo a={a} global={m.tipo === 'conclusao_global'} />}
             </div>
           );
         })}
@@ -192,10 +215,11 @@ export function AnalisesIAPanel({ avaliacaoId, modulosDisponiveis, temMultiplasA
   );
 }
 
-function AnaliseConteudo({ a }: { a: any }) {
-  const textoPaciente = a.texto_paciente_editado || renderizarTextoBase(a.conteudo_paciente);
+function AnaliseConteudo({ a, global }: { a: any; global: boolean }) {
+  const rotuloLaudo = global ? 'Versão para paciente e laudo' : 'Síntese técnico-clínica para o laudo';
+  const textoPaciente = a.texto_paciente_editado?.trim() || renderizarTextoBase(a.conteudo_paciente).trim() || a.conteudo?.versao_paciente?.trim();
   const planoAcao = typeof a.plano_acao === 'string' ? a.plano_acao : renderizarTextoBase(a.plano_acao);
-  if (a.texto_editado) {
+  if (a.texto_editado?.trim()) {
     return (
       <div className="mt-3 grid gap-3 md:grid-cols-2">
         <div className="rounded-lg border border-slate-200 bg-white p-3">
@@ -203,8 +227,8 @@ function AnaliseConteudo({ a }: { a: any }) {
           <div className="text-sm text-slate-700 whitespace-pre-wrap">{a.texto_editado}</div>
         </div>
         <div className="rounded-lg border border-emerald-100 bg-emerald-50 p-3">
-          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-emerald-700">Versão paciente</div>
-          <div className="text-sm text-slate-700 whitespace-pre-wrap">{textoPaciente || resumirParaPaciente(a.texto_editado)}</div>
+          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-emerald-700">{rotuloLaudo}</div>
+          <div className="text-sm text-slate-700 whitespace-pre-wrap">{textoPaciente || 'Não registrada.'}</div>
         </div>
       </div>
     );
@@ -285,6 +309,10 @@ function AnaliseConteudo({ a }: { a: any }) {
       {c.mensagem_paciente && (
         <div className="rounded bg-emerald-50 p-2 text-emerald-800 italic">💬 {c.mensagem_paciente}</div>
       )}
+      {textoPaciente && (
+        <div className="rounded bg-emerald-50 p-3 text-emerald-800 whitespace-pre-wrap"><b>{rotuloLaudo}:</b>{'\n'}{textoPaciente}</div>
+      )}
+      {typeof c === 'string' && <div className="whitespace-pre-wrap">{c}</div>}
     </div>
   );
 }
@@ -347,15 +375,4 @@ function renderizarTextoBase(c: any): string {
   }
   if (c.mensagem_paciente) partes.push('MENSAGEM AO PACIENTE:\n' + c.mensagem_paciente);
   return partes.join('\n\n');
-}
-
-function resumirParaPaciente(texto: string): string {
-  if (!texto) return '';
-  return texto
-    .replace(/\bdiagn[oó]stico\b/gi, 'avaliação')
-    .replace(/\bcr[ií]tico(s)?\b/gi, 'pontos de atenção')
-    .split('\n')
-    .filter(Boolean)
-    .slice(0, 8)
-    .join('\n');
 }

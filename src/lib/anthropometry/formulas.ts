@@ -53,8 +53,7 @@ export function mirwaldOffset(p:{height:number;sittingHeight:number;mass:number;
     ? -9.236+.0002708*leg*p.sittingHeight-.001663*p.age*leg+.007216*p.age*p.sittingHeight+.02292*ratio
     : -9.376+.0001882*leg*p.sittingHeight+.0022*p.age*leg+.005841*p.age*p.sittingHeight-.002658*p.age*p.mass+.07693*ratio;
 }
-// These density kernels are intentionally NOT exported by the public index.
-// No input in the strict26 schema supplies their protocol-specific suprailiac site.
+// These kernels require the anatomical sites specified by the original protocol.
 export function petroskiDensity(p:{sum4:number;age:number;sex:'M'|'F';mass:number;height:number}):number {
   return p.sex === 'M'
     ? 1.10726863-.00081201*p.sum4+.00000212*p.sum4**2-.00041761*p.age
@@ -62,6 +61,9 @@ export function petroskiDensity(p:{sum4:number;age:number;sex:'M'|'F';mass:numbe
 }
 export function jacksonDensity(p:{sum3:number;age:number}):number {
   return 1.0994921-.0009929*p.sum3+.0000023*p.sum3**2-.0001392*p.age;
+}
+export function jacksonMaleDensity(p:{sum3:number;age:number}):number {
+  return 1.10938-.0008267*p.sum3+.0000016*p.sum3**2-.0002574*p.age;
 }
 export function jacksonPollock7Density(p:{sum7:number;age:number;sex:'M'|'F'}):number|null {
   if (!Number.isFinite(p.sum7) || p.sum7 <= 0 || !Number.isFinite(p.age)) return null;

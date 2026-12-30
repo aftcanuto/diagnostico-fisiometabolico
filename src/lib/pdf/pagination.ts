@@ -1,5 +1,6 @@
 export async function prepararPaginacaoLaudo(page: any) {
   await page.evaluate(() => {
+    if (document.body.dataset.reportVersion === 'v5') return;
     const PX_POR_MM = 96 / 25.4;
     const ALTURA_PAGINA = Math.floor(297 * PX_POR_MM);
     const LIMITE_CONTEUDO = ALTURA_PAGINA - 58;
@@ -115,18 +116,18 @@ export async function prepararPaginacaoLaudo(page: any) {
       return blocos;
     }
 
-    function ajustarConclusaoEmUmaPagina() {
+    function ajustarConclusaoNasPaginas() {
       const caixas = Array.from(document.querySelectorAll('[data-clinical-conclusion="true"]')) as HTMLElement[];
       for (const caixa of caixas) {
         const texto = caixa.querySelector('[data-clinical-conclusion-text="true"]') as HTMLElement | null;
         if (!texto) continue;
-        let tamanho = 13.2;
-        let entrelinha = 1.55;
+        let tamanho = Number.parseFloat(getComputedStyle(texto).fontSize) || 13;
+        let entrelinha = 1.45;
         texto.style.fontSize = `${tamanho}px`;
         texto.style.lineHeight = String(entrelinha);
-        while (caixa.scrollHeight > caixa.clientHeight + 1 && tamanho > 10.4) {
-          tamanho = Math.max(10.4, tamanho - 0.2);
-          entrelinha = Math.max(1.34, entrelinha - 0.015);
+        while (caixa.scrollHeight > caixa.clientHeight + 1 && tamanho > 10.8) {
+          tamanho = Math.max(10.8, tamanho - 0.2);
+          entrelinha = Math.max(1.35, entrelinha - 0.01);
           texto.style.fontSize = `${tamanho.toFixed(1)}px`;
           texto.style.lineHeight = entrelinha.toFixed(3);
         }
@@ -134,7 +135,7 @@ export async function prepararPaginacaoLaudo(page: any) {
       }
     }
 
-    ajustarConclusaoEmUmaPagina();
+    ajustarConclusaoNasPaginas();
 
     const secoes = Array.from(document.querySelectorAll('section.page')).filter(ehModuloPaginavel) as HTMLElement[];
 

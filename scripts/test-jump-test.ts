@@ -97,5 +97,6 @@ writeFileSync('tmp/jump-test/fixture.json', JSON.stringify(d));
 writeFileSync('tmp/jump-test/laudo.html', html);
 const compact = { ...d, protocolos: d.protocolos.filter(p => ['sj', 'vj', 'cmj', 'dj'].includes(p)), tentativas: d.tentativas.filter(t => ['sj', 'vj', 'cmj', 'dj'].includes(t.protocolo)) };
 writeFileSync('tmp/jump-test/compact.html', renderLaudoHTML({ paciente: { nome: 'Teste compacto', sexo: 'M', idade: 30, data_nascimento: '1996-01-01' }, avaliador: { nome: 'Teste' }, avaliacao: { data: '2026-09-25', tipo: 'personalizado' }, modulos: { jump_test: true }, dados: { jump_test: compact }, scores: {} as any }));
-assert.match(html, /<li>Jump Test —/);
+assert.match(html, /<td>Jump Test<\/td>/);
+assert.match(html, /Saltos VJ, SJ, CMJ e DJ/);
 console.log('Jump Test: calculo, VJ/CMJ, revisao, seguranca, contexto e relatorio aprovados.');

@@ -8,7 +8,8 @@ import { formatCalendarDate } from '@/lib/date';
 import { referenciasAvaliacao, MODULOS_REFERENCIAS } from '@/lib/clinical/references';
 import { labelEsporteForca, labelFinalidadeForca, labelLadoDominante } from '@/lib/forcaContext';
 import { scoreForcaPorDadosPreensao } from '@/lib/forcaPreensao';
-import { classificarComposicaoCorporal, resolverPercentualGordura } from '@/lib/bodyComposition';
+import { classificarComposicaoCorporal, imcParaComposicao, resolverPercentualGordura } from '@/lib/bodyComposition';
+import { scoreComposicaoCorporal, scoreGlobal } from '@/lib/scores';
 import { normalizarReferenciasBiomecanica } from '@/lib/biomecanica/referencias';
 import { jumpReportHtml } from './jump-test';
 import { anthropometryReportHtml, isAnthropometryV2 } from './anthropometry';
@@ -17,12 +18,13 @@ import { friendComparisonFromAssessment, friendInterpretationLabel } from '@/lib
 import { classifySomatotype } from '@/lib/anthropometry/formulas';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { renderLaudoV5 } from './report-v5';
 
 export interface ClinicaBranding {
   nome?: string; logo_url?: string | null; cor_primaria?: string;
   cor_gradient_1?: string; cor_gradient_2?: string; cor_gradient_3?: string;
   telefone?: string | null; email?: string | null;
-  endereco?: string | null; site?: string | null; cnpj?: string | null;
+  endereco?: string | null; site?: string | null; instagram?: string | null; cnpj?: string | null;
 }
 export interface AnaliseIA {
   achados?: string[]; interpretacao?: string; riscos?: string[];
@@ -43,6 +45,7 @@ export interface LaudoData {
   avaliacao: {
     data: string;
     tipo: string;
+    perfil_atividade?: string | null;
     fonte_gordura_relatorio?: 'antropometria' | 'bioimpedancia' | 'maior' | 'menor' | 'manual' | null;
     percentual_gordura_relatorio?: number | null;
   };
@@ -231,12 +234,12 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue'
 .cover { min-height:297mm; height:297mm; padding:0; color:#1e293b; background:#fff; position:relative; overflow:hidden; }
 .cover-shell { position:relative; height:100%; overflow:hidden; background:linear-gradient(90deg,#fff 0%,#fff 62%,#fbfcfb 100%); }
 .cover-rail { position:absolute; z-index:4; left:16mm; top:0; bottom:0; width:.8mm; background:linear-gradient(to bottom,#008c68 0 67%,#c6a15b 67% 73.5%,#008c68 73.5% 100%); }
-.cover-anatomy { position:absolute; z-index:1; top:7mm; right:-35mm; height:286mm; width:auto; object-fit:contain; object-position:center top; filter:grayscale(1) contrast(1.08); opacity:.13; }
-.cover-logo { position:absolute; z-index:3; top:22mm; left:35mm; width:70mm; height:27mm; object-fit:contain; object-position:left center; display:block; }
+.cover-anatomy { position:absolute; z-index:1; top:7mm; right:-1mm; width:138mm; height:286mm; object-fit:cover; object-position:right top; filter:grayscale(1) contrast(.82); opacity:.2; }
+.cover-logo { position:absolute; z-index:3; top:29mm; left:35mm; width:70mm; height:27mm; object-fit:contain; object-position:left center; display:block; }
 .cover-logo-fallback { position:absolute; z-index:3; top:25mm; left:35mm; color:#168857; font-size:22px; font-weight:800; }
 .cover-copy { position:absolute; z-index:3; top:78mm; left:35mm; width:126mm; }
 .cover-rule { width:16mm; height:.45mm; background:#b68b35; margin-bottom:10mm; }
-.cover-title { width:124mm; font-family:Georgia,'Times New Roman',serif; font-size:24pt; line-height:1.08; font-weight:500; letter-spacing:0; color:#1f2937; text-transform:uppercase; }
+.cover .cover-title { width:136mm; font-family:Georgia,'Times New Roman',serif !important; font-size:40pt !important; line-height:.98 !important; font-weight:500 !important; letter-spacing:0 !important; color:#1f2937; text-transform:uppercase; }
 .cover-patient { margin-top:17mm; }
 .cover-patient::before { content:''; display:block; width:16mm; height:.45mm; background:#b68b35; margin-bottom:11mm; }
 .cover-patient-name { font-family:Georgia,'Times New Roman',serif; font-size:12.5pt; line-height:1.35; color:#334155; }
@@ -750,9 +753,7 @@ function tipoExibidoLaudo(d: LaudoData) {
 function pgCapa(d: LaudoData): string {
   const c = d.clinica;
   const logoSrc = assetDataUri('assets/branding/medfit-logo-horizontal.png') || c?.logo_url || '';
-  const anatomyAsset = d.paciente.sexo === 'F'
-    ? 'assets/anthropometry/human-female-front-clinical.png'
-    : 'assets/anthropometry/human-male-front-clinical.png';
+  const anatomyAsset = 'assets/branding/cover-anatomy-line-art.png';
   const anatomySrc = assetDataUri(anatomyAsset);
   const modulosAtivos = modulosAtivosLaudo(d);
   const moduloUnico = modulosAtivos.length === 1 ? modulosAtivos[0].label : '';
@@ -2081,6 +2082,17 @@ export function renderLaudoHTML(d: LaudoData): string {
     d = { ...d, scores: { ...d.scores, forca: forcaPreensao } };
   }
   const gorduraRelatorio = resolverPercentualGordura(d.avaliacao, d.dados.antropometria, d.dados.bioimpedancia);
+  if (d.scores.composicao_corporal == null && (m.antropometria || m.bioimpedancia)) {
+    const composicao = scoreComposicaoCorporal({
+      pctGordura: gorduraRelatorio.valor,
+      imc: imcParaComposicao(d.dados.antropometria, d.dados.bioimpedancia),
+      sexo: d.paciente.sexo,
+    });
+    if (composicao != null) {
+      const scores = { ...d.scores, composicao_corporal: composicao };
+      d = { ...d, scores: { ...scores, global: scoreGlobal({ ...scores, flexibilidade: scores.flexibilidade ?? null }) } };
+    }
+  }
   const friend = friendComparisonFromAssessment({
     cardio: d.dados.cardiorrespiratorio,
     anthropometry: d.dados.antropometria,
@@ -2088,49 +2100,13 @@ export function renderLaudoHTML(d: LaudoData): string {
     age: d.paciente.idade,
     sex: d.paciente.sexo,
   });
-  const pri = d.clinica?.cor_primaria ?? '#059669';
-  const footerLeft = d.clinica?.nome || 'Diagnóstico Fisiometabólico';
-  const footerCenter = [d.avaliador.nome, d.avaliador.conselho, d.avaliador.especialidade].filter(Boolean).join(' · ');
-  const footerRight = `${d.paciente.nome}${d.paciente.cpf ? ` · CPF: ${d.paciente.cpf}` : ''}`;
-  const pages = [
-    pgCapa(d),
-    pgResumo(d),
-    // Ordem cronologica dos modulos da avaliacao
-    (m.sinais_vitais || m.bioimpedancia || m.antropometria)
-      ? pgSinaisCorpo(
-          d,
-          m.sinais_vitais ? d.dados.sinais_vitais : null,
-          ia.sinais_vitais, pri)
-      : '',
-    m.bioimpedancia       ? pgBio(d.dados.bioimpedancia, ia.bioimpedancia, gorduraRelatorio) : '',
-    m.posturografia
-      ? pgPosturaFlex(
-          m.posturografia  ? d.dados.posturografia : null, m.posturografia ? d.scores.postura : null,
-          null, null,
-          m.posturografia ? ia.posturografia : null, null, pri)
-      : '',
-    m.termografia         ? pgTermografia(d.dados.termografia, ia.termografia, pri) : '',
-    m.antropometria       ? pgAntro({...d.dados.antropometria,_sexo:d.paciente.sexo}, d.scores.composicao_corporal, ia.antropometria, gorduraRelatorio) : '',
-    m.jump_test           ? jumpReportHtml(d.dados.jump_test, aiBlock(ia.jump_test)) : '',
-    m.flexibilidade
-      ? pgPosturaFlex(
-          null, null,
-          m.flexibilidade ? d.dados.flexibilidade : null, m.flexibilidade ? d.scores.flexibilidade??null : null,
-          null, m.flexibilidade ? ia.flexibilidade : null, pri)
-      : '',
-    m.forca               ? pgForca(d.dados.forca, d.scores.forca, ia.forca) : '',
-    m.rml                 ? pgRML(d.dados.rml, d.scores.rml??null, d.paciente.sexo, d.paciente.idade, ia.rml, pri) : '',
-    m.cardiorrespiratorio ? pgCardio({ ...d.dados.cardiorrespiratorio, referencia_friend: friend }, d.scores.cardiorrespiratorio, ia.cardiorrespiratorio) : '',
-    m.biomecanica_corrida ? pgBiomecanica(d.dados.biomecanica_corrida, ia.biomecanica_corrida, pri) : '',
-    ia.conclusao_global ? pgPlanoAcao(d, pri) : '',
-    d.dados.plano_alimentar ? pgPlanoAlimentar(d, pri) : '',
-    ia.conclusao_global ? pgConclusao(d, pri) : '',
-    pgRodape(d, pri, ia.evolucao),
-  ].filter(Boolean).join('\n');
-
-  return limparTextoHTML(`<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"/>
-<title>${x(d.paciente.nome)} — Diagnóstico Fisiometabólico</title>
-<style>${CSS(pri)}</style>
-</head><body data-footer-left="${xa(footerLeft)}" data-footer-center="${xa(footerCenter)}" data-footer-right="${xa(footerRight)}">${pages}</body></html>`);
+  return renderLaudoV5({
+    ...d,
+    dados: {
+      ...d.dados,
+      cardiorrespiratorio: d.dados.cardiorrespiratorio
+        ? { ...d.dados.cardiorrespiratorio, referencia_friend: friend }
+        : d.dados.cardiorrespiratorio,
+    },
+  });
 }

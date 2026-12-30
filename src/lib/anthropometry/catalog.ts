@@ -5,7 +5,9 @@ export function deepFreeze<T>(value: T): T {
   }
   return value;
 }
-export const ENGINE_VERSION = 'anthropometry-2.4.0' as const;
+import { EXTRA_FAT_METHODS, extraFatProfile } from './fat-options';
+
+export const ENGINE_VERSION = 'anthropometry-2.6.0' as const;
 export const CATALOG_VERSION = 'medfit-strict26-2026-10-12.2' as const;
 const definitions = [
   ['mass','Massa corporal','kg','basic','Balanca calibrada; vestimenta minima'],
@@ -72,6 +74,15 @@ export const REFERENCES: readonly Reference[] = deepFreeze([
   {id:'DURNIN_WOMERSLEY_1974',text:'Durnin JVGA, Womersley J. Body fat assessed from total body density and its estimation from skinfold thickness: measurements on 481 men and women aged from 16 to 72 years. Br J Nutr. 1974;32(1):77-97. doi:10.1079/BJN19740060.',url:'https://pubmed.ncbi.nlm.nih.gov/4843734/'},
   {id:'PETROSKI_1995',text:'Petroski EL. Desenvolvimento e validacao de equacoes generalizadas para a estimativa da densidade corporal em adultos. Tese; 1995.',url:'https://pt.scribd.com/document/8955761/Tese-Edio-Petroski'},
   {id:'JACKSON_1980',text:'Jackson AS, Pollock ML, Ward A. Generalized equations for predicting body density of women. Med Sci Sports Exerc. 1980;12(3):175-181.',url:'https://pubmed.ncbi.nlm.nih.gov/7402053/'},
+  {id:'JACKSON_1978',text:'Jackson AS, Pollock ML. Generalized equations for predicting body density of men. Br J Nutr. 1978;40(3):497-504.',url:'https://pubmed.ncbi.nlm.nih.gov/718832/'},
+  {id:'GUEDES_1985',text:'Guedes DP (1985), equacoes de densidade corporal; reproducao e discussao em Revista Kinesis.',url:'https://periodicos.ufsm.br/kinesis/article/download/8179/4901'},
+  {id:'JACKSON_1985',text:'Jackson AS, Pollock ML. Practical assessment of body composition. Phys Sportsmed. 1985;13(5):76-90.',url:'https://pubmed.ncbi.nlm.nih.gov/27463295/'},
+  {id:'FAULKNER_YUHASZ',text:'Equacoes historicas de Faulkner e Yuhasz, conforme revisadas em Development and validation of new anthropometric equations to estimate fat mass in young adult men and women.',url:'https://www.nmcd-journal.com/article/S0939-4753%2826%2900330-3/fulltext'},
+  {id:'WELTMAN_1987',text:'Weltman et al. Practical assessment of body-composition in adult obese males. Hum Biol. 1987.',url:'https://www.researchgate.net/publication/19552056_Practical_Assessment_of_Body-Composition_in_Adult_Obese_Males'},
+  {id:'WELTMAN_1988',text:'Weltman et al. Accurate assessment of body composition in obese females. Am J Clin Nutr. 1988.',url:'https://pubmed.ncbi.nlm.nih.gov/3189203/'},
+  {id:'KATCH_1973',text:'Katch FI, McArdle WD. Prediction of body density from simple anthropometric measurements in college-age men and women. Hum Biol. 1973;45:445-455.',url:'https://pubmed.ncbi.nlm.nih.gov/4750412/'},
+  {id:'WITHERS_1987',text:'Withers et al. Relative body fat and anthropometric prediction of body density of male athletes. Eur J Appl Physiol. 1987.',url:'https://pubmed.ncbi.nlm.nih.gov/3569225/'},
+  {id:'SLAUGHTER_1988',text:'Slaughter et al. Skinfold equations for estimation of body fatness in children and youth. Hum Biol. 1988;60:709-723.',url:'https://digitalcommons.wayne.edu/humbiol/vol60/iss5/4/'},
   {id:'SIRI_1961',text:'Siri WE. Body composition from fluid spaces and density: analysis of methods. In: Techniques for Measuring Body Composition. National Academy of Sciences; 1961:223-244.',url:null},
   {id:'MIRWALD_2002',text:'Mirwald RL et al. An assessment of maturity from anthropometric measurements. Med Sci Sports Exerc. 2002;34(4):689-694.',url:'https://pubmed.ncbi.nlm.nih.gov/11932580/'},
   {id:'KOZIEL_MALINA_2018',text:'Koziel SM, Malina RM. Modified Maturity Offset Prediction Equations: Validation in Independent Longitudinal Samples of Boys and Girls. Sports Med. 2018.',url:'https://pmc.ncbi.nlm.nih.gov/articles/PMC5752743/'},
@@ -101,9 +112,14 @@ export const METHODS: readonly Method[] = deepFreeze([
   method('heathCarter','Somatotipo Heath-Carter',['CARTER_MANUAL'],['height','mass','triceps','subscapular','supraspinale','humerus','femur','armFlexed','calf','calfSkinfold'],'Endo polinomio; meso correcao SEM pi; ecto HWR; componentes <=0 recebem .1','Descricao morfologica','Classificacao simplificada em sete categorias; nao diagnostica'),
   method('phantom','Proporcionalidade Phantom',['ROSS_WILSON_1974','PHANTOM_TABELA'],['height','variavel bruta'],'(V*(170.18/H)^d-P)/S; d=1 comprimentos,2 areas,3 massas','Modelo de proporcionalidade','Tabela da especificacao; verificacao integral primaria pendente; nao percentil ou ideal'),
   method('durninWomersley1974','Densidade corporal - Durnin, 1967/1974',['DURNIN_WOMERSLEY_1974'],['biceps','triceps','subscapular','iliacCrest','age','sex'],'DC=a-b*log10(S4); S4=biceps+triceps+subscapular+crista iliaca; Durnin-Rahaman aos 16 e Durnin-Womersley dos 17 aos 72','Adolescentes de 16 anos e adultos ate 72 anos','Estimativa populacional por densidade; coeficientes juvenis possuem fonte propria; crista iliaca ISAK corresponde a suprailiaca do metodo; nao confundir com supraespinal ou pontos de Petroski/Jackson'),
-  method('petroski1995','Densidade - Petroski, 1995 (M7/F9)',['PETROSKI_1995'],['suprailiacaPetroski ausente','subscapular','triceps','calfSkinfold','age','mass','height'],'M:1.10726863-.00081201*S4+.00000212*S4^2-.00041761*idade; F:1.02902361-.00067159*S4+.00000242*S4^2-.00026073*idade-.00056009*M+.00054649*H','M 18-66; F 18-51 anos','Indisponivel strict26; nao substituir local'),
-  method('jackson1980','Densidade - Jackson, Pollock e Ward, 1980',['JACKSON_1980'],['suprailiacaJackson ausente','triceps','thighSkinfold','age'],'1.0994921-.0009929*S3+.0000023*S3^2-.0001392*idade','Mulheres 18-55 anos','Indisponivel strict26; nao substituir local'),
+  method('petroski1995','Densidade - Petroski, 1995 (M7/F9, adaptacao)',['PETROSKI_1995'],['iliacCrest','subscapular','triceps','calfSkinfold','age','mass','height'],'M:1.10726863-.00081201*S4+.00000212*S4^2-.00041761*idade; F:1.02902361-.00067159*S4+.00000242*S4^2-.00026073*idade-.00056009*M+.00054649*H','M 18-66; F 18-51 anos','Adultos do Sul do Brasil; crista iliaca ISAK substitui o ponto original, sem equivalencia validada'),
+  method('jackson1980','Densidade - Jackson-Pollock / Ward (3 dobras)',[],['jacksonChest','jacksonAbdomen','jacksonThigh','jacksonSuprailiac','triceps','age'],'M:1.10938-.0008267*S3+.0000016*S3^2-.0002574*idade; F:1.0994921-.0009929*S3+.0000023*S3^2-.0001392*idade','M 18-61; F 18-55 anos','Locais de coleta especificos por sexo; referencias originais de 1978 e 1980'),
   method('siri1961','Gordura quimica - Siri, 1961',['SIRI_1961'],['density','mass'],'%=495/DC-450; gordura=M*%/100; MLG=M-gordura','Modelo bicompartimental densitometrico','Depende de densidade estimada por equacao compativel; nao equivale a DXA'),
+  ...EXTRA_FAT_METHODS.map(id => {
+    const profile = extraFatProfile(id, false)!;
+    const refs = {guedes1985:['GUEDES_1985','SIRI_1961'],jacksonFourSite:['JACKSON_1985'],faulkner1968:['FAULKNER_YUHASZ'],weltman1987:[],katch1973:['KATCH_1973'],withers1987:['WITHERS_1987','SIRI_1961'],slaughter1988:['SLAUGHTER_1988'],yuhasz1974:['FAULKNER_YUHASZ']};
+    return method(id,profile.label,refs[id],profile.folds,'Estimativa de gordura corporal; coeficientes em fat-options.ts',profile.population,profile.review ?? 'Verificar aplicabilidade individual');
+  }),
   method('mirwald2002','Maturacao estimada - Mirwald, 2002',['MIRWALD_2002','KOZIEL_MALINA_2018'],['height','sittingHeight','mass','age','sex'],'CMI=H-AS;R=100*M/H; M:-9.236+.0002708*CMI*AS-.001663*idade*CMI+.007216*idade*AS+.02292*R; F:-9.376+.0001882*CMI*AS+.0022*idade*CMI+.005841*idade*AS-.002658*idade*M+.07693*R','8-16 anos','Limitacoes individuais mesmo dentro da faixa; nao idade ossea'),
   method('bmiWHO','Classificacao IMC - OMS, 2000',['OMS_2000'],['bmi','age','pregnant'],'<18.5 baixo;<25 referencia;<30 sobrepeso;<35 I;<40 II;>=40 III','Adultos nao gestantes','Nao aplicar limites adultos a criancas'),
   method('waistWHO','Cintura absoluta - OMS, 2011 (legado incompativel)',['OMS_CINTURA_2011'],['cintura no ponto medio ausente'],'M 94/102 cm; F 80/88 cm','Adultos europideos; referencia escolhida','Metodo preservado apenas para ler selecoes antigas; a cintura minima ISAK nao recebe estes cortes'),

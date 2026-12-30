@@ -21,6 +21,8 @@ type Produto = {
   pacote_itens?: unknown;
   whatsapp_texto?: string | null;
   destaque?: boolean | null;
+  categoria?: string | null;
+  tipo_comercial?: 'servico' | 'combo' | null;
   agenda_dias_semana?: number[] | null;
   agenda_periodos?: string[] | null;
   agenda_horarios?: Record<string, string[]> | null;
@@ -67,9 +69,9 @@ export function CatalogoProdutoCard({ produto, clinicaId, telefone, site, email,
         ) : (
           <div className="grid h-full place-items-center text-[#155C47]/25"><Package className="h-12 w-12" /></div>
         )}
-        {(produto.selo || produto.destaque) ? (
+        {(produto.selo || produto.destaque || produto.tipo_comercial === 'combo') ? (
           <span className="absolute left-3 top-3 rounded-md border border-white/80 bg-white/95 px-2.5 py-1 text-xs font-semibold text-[#155C47] shadow-[0_5px_16px_rgba(15,52,40,0.14)] backdrop-blur-sm">
-            {produto.selo || 'Destaque'}
+            {produto.selo || (produto.tipo_comercial === 'combo' ? 'Combo' : 'Destaque')}
           </span>
         ) : null}
       </div>
@@ -145,7 +147,7 @@ export function CatalogoProdutoCard({ produto, clinicaId, telefone, site, email,
                   />
                 ) : null}
                 <a
-                  href={`/catalogo#produto-${produto.id}`}
+                  href={`/catalogo/${clinicaId}?vista=todos#produto-${produto.id}`}
                   className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#CFD8D2] text-[#155C47] hover:bg-[#EEF6F1]"
                   title="Compartilhar produto"
                 >

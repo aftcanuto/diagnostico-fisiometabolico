@@ -15,6 +15,27 @@ export interface ReferenciaClinica {
 
 export const REFERENCIAS: readonly ReferenciaClinica[] = [
   {
+    id: 'nice-ng246-cintura-estatura',
+    texto: 'NICE. Overweight and obesity management (NG246). 2025, atualizado em 2026.',
+    url: 'https://www.nice.org.uk/guidance/ng246/chapter/Identifying-and-assessing-overweight-obesity-and-central-adiposity',
+    modulos: ['antropometria'],
+    nota: 'Triagem de adiposidade central; os cortes para adultos com IMC abaixo de 35 usam cintura no ponto medio e nao devem ser transpostos automaticamente para cintura minima ISAK.',
+  },
+  {
+    id: 'elsa-cintura-estatura-2025',
+    texto: 'Mendes TB et al. Waist-to-height ratio and coronary artery calcium incidence: ELSA-Brasil. Lancet Reg Health Am. 2025;52:101281.',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/41541766/',
+    modulos: ['antropometria'],
+    nota: 'Associacao populacional; nao diagnostica aterosclerose nem estima risco individual.',
+  },
+  {
+    id: 'lancet-adiposidade-2025',
+    texto: 'Rubino F et al. Definition and diagnostic criteria of clinical obesity. Lancet Diabetes Endocrinol. 2025;13:221-262.',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/39824205/',
+    modulos: ['antropometria'],
+    nota: 'Contextualiza limites do IMC isolado; a IA nao estabelece diagnostico.',
+  },
+  {
     "id": "acsm-12",
     "texto": "ACSM. ACSM's Guidelines for Exercise Testing and Prescription. 12th ed. Wolters Kluwer; 2025.",
     "url": "https://acsm.org/education-resources/books/guidelines-exercise-testing-prescription/",
@@ -30,10 +51,50 @@ export const REFERENCIAS: readonly ReferenciaClinica[] = [
     "id": "aha-2025",
     "texto": "AHA/ACC et al. 2025 Guideline for the Prevention, Detection, Evaluation, and Management of High Blood Pressure in Adults. Circulation. 2025. doi:10.1161/CIR.0000000000001356.",
     "url": "https://doi.org/10.1161/CIR.0000000000001356",
-    "modulos": [
-      "sinais_vitais"
-    ],
+    "modulos": ["sinais_vitais"],
     "nota": "Referencia para pressao arterial em adultos, nao para todos os sinais vitais."
+  },
+  {
+    "id": "wblt-norms-2026",
+    "texto": "McBride E et al. International normative values for the weight-bearing lunge test across age and sex in 899 healthy adults. Musculoskelet Sci Pract. 2026;83:103525. doi:10.1016/j.msksp.2026.103525.",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/41723909/",
+    "modulos": ["flexibilidade"],
+    "nota": "Referencia exclusiva para a distancia halux-parede em centimetros; nao deve ser aplicada ao valor angular."
+  },
+  {
+    "id": "wblt-reliability-1998",
+    "texto": "Bennell KL et al. Intra-rater and inter-rater reliability of a weight-bearing lunge measure of ankle dorsiflexion. Aust J Physiother. 1998;44(3):175-180. doi:10.1016/S0004-9514(14)60377-9.",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/11676731/",
+    "modulos": ["flexibilidade"],
+    "nota": "Valida o registro por angulo tibial em graus e por distancia halux-parede; os metodos devem ser identificados separadamente."
+  },
+  {
+    "id": "wblt-validity-2017",
+    "texto": "Hall EA, Docherty CL. Validity of clinical outcome measures to evaluate ankle range of motion during the weight-bearing lunge test. J Sci Med Sport. 2017;20(7):618-621. doi:10.1016/j.jsams.2016.11.001.",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/28108266/",
+    "modulos": ["flexibilidade"],
+    "nota": "A posicao do inclinometro modifica o valor angular; registrar o metodo usado e evitar conversao automatica entre centimetros e graus."
+  },
+  {
+    "id": "wblt-35deg-2024",
+    "texto": "Yacks CA et al. Effect duration of a self-applied talocrural joint mobilization on restricted dorsiflexion: a repeated measures design. J Man Manip Ther. 2024. doi:10.1080/10669817.2024.2424545.",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/39514236/",
+    "modulos": ["flexibilidade"],
+    "nota": "Utilizou WBLT menor ou igual a 35 graus como criterio operacional de mobilidade reduzida; nao e corte diagnostico universal."
+  },
+  {
+    "id": "heel-rise-norms-2017",
+    "texto": "Hebert-Losier K et al. Updated reliability and normative values for the standing heel-rise test in healthy adults. Physiotherapy. 2017;103(4):446-452. doi:10.1016/j.physio.2017.03.002.",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/28886865/",
+    "modulos": ["rml"],
+    "nota": "Valores normativos por sexo, idade e lado; o protocolo, a cadencia e a amplitude devem ser padronizados."
+  },
+  {
+    "id": "heel-rise-international-2025",
+    "texto": "Hebert-Losier K et al. Normative values for calf muscle strength-endurance in the general population assessed with the Calf Raise Application. Scand J Med Sci Sports. 2025.",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/40020545/",
+    "modulos": ["rml"],
+    "nota": "Apoia a interpretacao funcional da resistencia da panturrilha e a comparacao bilateral; nao estabelece diagnostico por repeticoes isoladas."
   },
   {
     "id": "kendall-6",
@@ -300,7 +361,7 @@ export function referenciasAvaliacao(modulos: SelecaoModulos = {}, anthropometry
   const rows = (Array.isArray(anthropometry) ? anthropometry : [anthropometry]).filter(Boolean);
   const onlyV2 = rows.length > 0 && rows.every(row => row.registro_v2?.version === 2);
   const refs = REFERENCIAS.filter(ref => ref.modulos.some(modulo => modulos[modulo] === true
-    && !(modulo === 'antropometria' && onlyV2 && ref.id !== 'isak-2019')));
+    && !(modulo === 'antropometria' && onlyV2 && !['isak-2019', 'nice-ng246-cintura-estatura', 'elsa-cintura-estatura-2025', 'lancet-adiposidade-2025'].includes(ref.id))));
   if (modulos.antropometria === true) for (const row of rows) {
     if (row.registro_v2?.version !== 2) continue;
     const snapshot = row.resultados_v2;

@@ -46,8 +46,12 @@ No rounding internally. Models and references are snapshot-versioned.
 Durnin-Rahaman at age 16 and Durnin-Womersley from 17 through 72 use biceps,
 triceps, subscapular and ISAK iliac crest (the suprailiac site described by those
 methods), followed by Siri. The result remains available without abdominal
-skinfold or abdominal girth. Petroski and Jackson-Pollock remain unavailable:
-never substitute their distinct suprailiac sites or map Kerr adipose to chemical fat.
+skinfold or abdominal girth. Petroski M7/F9 uses the measured ISAK iliac crest
+as an explicit protocol adaptation. The optional `fatProtocolFolds` stores
+supplemental Jackson-Pollock three-site measurements; the previous optional
+Petroski field is read for compatibility but no longer used. Other adaptations
+carry a review note; missing measurements are not imputed. Comparison estimates are never published; only the
+chosen equation feeds the canonical fat percentage and related masses.
 Martin bone source verification pending; Lee protocol adaptation flagged review;
 Phantom supplied table attribution pending; no claim of universal validation.
 selectedReferences returns only references for selected finite results from

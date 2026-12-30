@@ -16,7 +16,7 @@ import {
   scorePostura, scoreGlobal
 } from '@/lib/scores';
 import { numeroClinico, scoreForcaPorDadosPreensao } from '@/lib/forcaPreensao';
-import { resolverPercentualGordura, type FonteGorduraRelatorio } from '@/lib/bodyComposition';
+import { imcParaComposicao, resolverPercentualGordura, type FonteGorduraRelatorio } from '@/lib/bodyComposition';
 import { hasUsableGlobalConclusion } from '@/lib/ai/global-conclusion';
 import { FileDown, CheckCircle2, Loader2, Dumbbell, AlertTriangle, ShieldCheck, Utensils, ClipboardCheck } from 'lucide-react';
 
@@ -86,7 +86,7 @@ export default function RevisaoPage(props: { params: Promise<{ id: string }> }) 
     const gorduraEscolhida = resolverPercentualGordura(av, antData, bioData);
     setGorduraRelatorio(gorduraEscolhida);
     const pctGordura = gorduraEscolhida.valor;
-    const imc = antData?.imc ?? bioData?.imc ?? null;
+    const imc = imcParaComposicao(antData, bioData);
     const composicao = scoreComposicaoCorporal({ pctGordura, imc, sexo });
     const forca = calcularScoreForca(foData, sexo, idade);
     const cardio = crData ? scoreCardio({ vo2max: crData.vo2max, sexo, idade }) : null;

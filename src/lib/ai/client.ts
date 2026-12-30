@@ -14,6 +14,7 @@ export interface LLMOptions {
 }
 
 export interface LLMResponse {
+  stopReason: string | null;
   text: string;
   modelo: string;
   tokensIn: number;
@@ -133,6 +134,19 @@ function jsonTool(opts: LLMOptions) {
     : ANALISE_JSON_TOOL;
 }
 
+function claudeOutputSchema(schema: Record<string, any>): Record<string, any> {
+  const { minLength, maxLength, maxItems, properties, items, ...rest } = schema;
+  return {
+    ...rest,
+    ...(properties ? {
+      additionalProperties: false,
+      properties: Object.fromEntries(Object.entries(properties).map(([key, value]) =>
+        [key, claudeOutputSchema(value as Record<string, any>)])),
+    } : {}),
+    ...(items ? { items: claudeOutputSchema(items) } : {}),
+  };
+}
+
 function normalizarModeloClaude(modelo?: string) {
   if (!modelo) return CLAUDE_DEFAULT;
   return modelo;
@@ -215,7 +229,22 @@ async function callClaude(opts: LLMOptions): Promise<LLMResponse> {
 
 async function callClaudeComModelo(opts: LLMOptions, modelo: string): Promise<LLMResponse> {
   const tool = jsonTool(opts);
-  const system = opts.system + (opts.json
+  const structuredOutput = opts.json && opts.jsonSchema;
+  const outputSchema = opts.jsonSchema === 'analise'
+    ? {
+        type: 'object',
+        required: ANALISE_JSON_TOOL.input_schema.required,
+        properties: {
+          interpretacao: { type: 'string' },
+          achados: { type: 'array', minItems: 1, items: { type: 'string' } },
+          recomendacoes: { type: 'array', minItems: 1, items: { type: 'string' } },
+          versao_paciente: { type: 'string' },
+        },
+      }
+    : tool.input_schema;
+  const system = opts.system + (structuredOutput
+    ? '\n\nSiga apenas os campos do schema de saida da API. Inclua limitacoes e alertas relevantes na interpretacao.'
+    : opts.json
     ? '\n\nResponda APENAS com um objeto JSON valido. Nao use markdown, nao use ``` e nao escreva texto antes ou depois do JSON.'
     : '');
 
@@ -226,10 +255,13 @@ async function callClaudeComModelo(opts: LLMOptions, modelo: string): Promise<LL
   const body: any = {
     model: modelo,
     max_tokens: opts.maxTokens ?? 1500,
+    ...(modelo === 'claude-sonnet-5' ? { thinking: { type: 'disabled' } } : {}),
     ...(aceitaTemperature ? { temperature: opts.temperature ?? 0.4 } : {}),
     system,
     messages: [{ role: 'user', content: opts.user }],
-    ...(opts.json
+    ...(structuredOutput
+      ? { output_config: { format: { type: 'json_schema', schema: claudeOutputSchema(outputSchema) } } }
+      : opts.json
       ? {
           tools: [tool],
           tool_choice: { type: 'tool', name: tool.name },
@@ -264,13 +296,14 @@ async function callClaudeComModelo(opts: LLMOptions, modelo: string): Promise<LL
   const textBlock = Array.isArray(data.content)
     ? data.content.find((item: any) => item?.type === 'text' && item?.text)
     : null;
-  const text = toolUse?.input ? JSON.stringify(toolUse.input) : (textBlock?.text ?? '');
+  const text = structuredOutput && data.stop_reason === 'max_tokens' ? ''
+    : toolUse?.input ? JSON.stringify(toolUse.input) : (textBlock?.text ?? '');
   const tokensIn = data.usage?.input_tokens ?? 0;
   const tokensOut = data.usage?.output_tokens ?? 0;
   const price = (PRICING as any)[modelo] ?? PRICING[CLAUDE_DEFAULT];
   const custoUsd = tokensIn * price.in + tokensOut * price.out;
 
-  return { text, modelo, tokensIn, tokensOut, custoUsd };
+  return { text, modelo, tokensIn, tokensOut, custoUsd, stopReason: data.stop_reason ?? null };
 }
 
 async function callOpenAI(opts: LLMOptions): Promise<LLMResponse> {
@@ -315,7 +348,7 @@ async function callOpenAI(opts: LLMOptions): Promise<LLMResponse> {
   const price = (PRICING as any)[modelo] ?? PRICING['gpt-4o-mini'];
   const custoUsd = tokensIn * price.in + tokensOut * price.out;
 
-  return { text, modelo, tokensIn, tokensOut, custoUsd };
+  return { text, modelo, tokensIn, tokensOut, custoUsd, stopReason: data.choices?.[0]?.finish_reason ?? null };
 }
 
 export function parseJSON(txt: string): any {

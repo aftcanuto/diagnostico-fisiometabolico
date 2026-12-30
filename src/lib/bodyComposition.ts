@@ -3,6 +3,15 @@ import { numeroClinico } from '@/lib/forcaPreensao';
 
 export type FonteGorduraRelatorio = 'antropometria' | 'bioimpedancia' | 'maior' | 'menor' | 'manual';
 
+export function imcParaComposicao(antropometria: any, bioimpedancia: any): number | null {
+  const peso = numeroClinico(antropometria?.peso ?? antropometria?.resultados_v2?.measurements?.mass?.value);
+  const altura = numeroClinico(antropometria?.estatura ?? antropometria?.resultados_v2?.measurements?.height?.value);
+  return numeroClinico(antropometria?.imc)
+    ?? (peso != null && peso > 0 && altura != null && altura > 0
+      ? Math.round(peso / (altura / 100) ** 2 * 10) / 10
+      : numeroClinico(bioimpedancia?.imc));
+}
+
 export function percentualGorduraAntropometria(antropometria: any): number | null {
   const projetado = numeroClinico(antropometria?.percentual_gordura);
   if (projetado != null) return projetado;
@@ -41,14 +50,15 @@ export function resolverPercentualGordura(avaliacao: any, antropometria: any, bi
   const fonteDefinida = fonte === 'antropometria' || fonte === 'bioimpedancia' || fonte === 'maior' || fonte === 'menor' || fonte === 'manual' || salvo != null;
   const valor =
     fonte === 'antropometria' ? ant :
-    fonte === 'bioimpedancia' ? bio :
+    fonte === 'bioimpedancia' ? bio ?? ant :
     fonte === 'maior' ? maior :
     fonte === 'menor' ? menor :
     salvo ?? ant ?? bio ?? null;
 
   return {
     valor,
-    fonte: fonte ?? (salvo != null ? 'manual' : ant != null ? 'antropometria' : bio != null ? 'bioimpedancia' : null),
+    fonte: fonte === 'bioimpedancia' && bio == null && ant != null ? 'antropometria'
+      : fonte ?? (salvo != null ? 'manual' : ant != null ? 'antropometria' : bio != null ? 'bioimpedancia' : null),
     fonteDefinida,
     antropometria: ant,
     bioimpedancia: bio,

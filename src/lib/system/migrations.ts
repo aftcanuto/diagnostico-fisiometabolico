@@ -74,6 +74,12 @@ export const MIGRATIONS_ESPERADAS = [
   '20261005021118_comprovantes_tcle_avulsos.sql',
   '20261005043000_catalogo_cards_compactos.sql',
   '20261005034529_catalogo_imagem_zoom.sql',
+  '20261023031514_catalogo_grupos_servicos.sql',
+  '20261108004739_lunge_heel_raise.sql',
+  '20261108005613_lunge_angular.sql',
+  '20261108011008_lunge_distance_definition.sql',
+  '20261108014304_heel_rise_definition.sql',
+  '20261207152817_antropometria_projecao_resultados_v2.sql',
 ] as const;
 
 export const ULTIMA_MIGRATION_ESPERADA =

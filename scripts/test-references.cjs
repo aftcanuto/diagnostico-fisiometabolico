@@ -64,6 +64,21 @@ const builders = {
   flexibilidade: P.promptFlexibilidade, forca: P.promptForca,
   rml: P.promptRML, cardiorrespiratorio: P.promptCardio, biomecanica_corrida: P.promptBiomecanica,
 };
+const anthroOnly = { antropometria: true };
+const partialAnthroReport = renderLaudoHTML({
+  paciente, avaliador: { nome: 'Teste' },
+  avaliacao: { data: '2026-12-07', tipo: 'personalizado', modulos_selecionados: anthroOnly },
+  modulos: anthroOnly, scores: {},
+  dados: { antropometria: { registro_v2: { version: 2, methods: [] }, resultados_v2: {
+    measurements: { height: { value: 175 } },
+    results: [{ id: 'armRelaxedCorrected', label: 'Braco corrigido', value: 30, selected: false }],
+    phantom: [{ id: 'phantom_height', label: 'Estatura', value: 1, selected: false }],
+  } } },
+});
+assert(partialAnthroReport.includes('Medidas coletadas'));
+assert(!partialAnthroReport.includes('<h2>Perímetros corrigidos</h2>'));
+assert(!partialAnthroReport.includes('O que é o modelo Phantom?'));
+assert(!partialAnthroReport.includes('<h2>Composição e proporcionalidade</h2>'));
 for (const key of [...keys, 'anamnese', 'all', 'none']) {
   const selected = key === 'all' ? Object.fromEntries(keys.map(k => [k, true])) : key === 'none' ? {} : { [key]: true };
   const refs = R.referenciasAvaliacao(selected);
@@ -106,4 +121,18 @@ assert.equal(historicalSelection.termografia, true);
 assert.equal(historicalSelection.jump_test, false);
 assert(!R.referenciasAvaliacao(disabled).some(r => r.modulos.includes('jump_test')));
 assert.equal(R.referenciasAvaliacao({ forca: true, rml: true, cardiorrespiratorio: true }).filter(r => r.id === 'acsm-12').length, 1);
+const avaliacaoMobilidade = {
+  id: 'fixture-lunge-heel', data: '2026-11-07', tipo: 'personalizado', status: 'finalizada',
+  modulos_selecionados: { flexibilidade: true, rml: true }, scores: {},
+  flexibilidade: { tentativa_1: 30, melhor_resultado: 30, classificacao: 'Medio', lunge_dir_graus: 40, lunge_esq_graus: 38, lunge_dir_cm: 12, lunge_esq_cm: 11.5, lunge_dir_classificacao: 'Acima do critério operacional', lunge_esq_classificacao: 'Acima do critério operacional', lunge_diferenca_graus: 2, lunge_assimetria_pct: 5 },
+  rml: { categoria: 'jovem_ativo', heel_raise_dir_reps: 30, heel_raise_esq_reps: 24, heel_raise_dir_classificacao: 'Dentro do intervalo de referência', heel_raise_esq_classificacao: 'Dentro do intervalo de referência', heel_raise_dir_mediana: 30, heel_raise_esq_mediana: 29, heel_raise_assimetria_pct: 20 },
+};
+const laudoMobilidade = renderLaudoHTML({ paciente, avaliador: { nome: 'Teste' }, avaliacao: avaliacaoMobilidade, modulos: avaliacaoMobilidade.modulos_selecionados, dados: { flexibilidade: avaliacaoMobilidade.flexibilidade, rml: avaliacaoMobilidade.rml }, scores: {} });
+const portalMobilidade = renderToStaticMarkup(React.createElement(PortalPaciente, { paciente, avaliacoes: [avaliacaoMobilidade] }));
+for (const html of [laudoMobilidade, portalMobilidade]) {
+  assert(html.includes('Lunge Test'), 'Lunge Test deve aparecer no laudo e no portal');
+  assert(html.includes('Ângulo direito'), 'Lunge Test deve priorizar a medida angular no laudo e no portal');
+  assert(html.includes('Hálux-parede'), 'Lunge Test deve mostrar a distância complementar no laudo e no portal');
+  assert(html.includes('Heel-Rise'), 'Heel-Rise deve aparecer no laudo e no portal');
+}
 console.log(`References OK: ${keys.length} modules, no anamnesis bibliography, portal/PDF/module IA/global IA/evolution parity, deduplication and legacy override protection.`);

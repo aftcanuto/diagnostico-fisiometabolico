@@ -17,9 +17,9 @@ import { EditarPacienteModal } from '@/components/EditarPacienteModal';
 import { SilhuetaCircunferencias } from '@/components/ui/SilhuetaCircunferencias';
 import { upsertModulo } from '@/lib/modulos';
 import { labelEsporteForca, labelFinalidadeForca, labelLadoDominante } from '@/lib/forcaContext';
-import { scoreGlobal } from '@/lib/scores';
+import { scoreComposicaoCorporal, scoreGlobal } from '@/lib/scores';
 import { scoreForcaPorDadosPreensao } from '@/lib/forcaPreensao';
-import { resolverPercentualGordura } from '@/lib/bodyComposition';
+import { imcParaComposicao, resolverPercentualGordura } from '@/lib/bodyComposition';
 import { normalizarReferenciasBiomecanica } from '@/lib/biomecanica/referencias';
 import { resumoInterpretativoBioimpedancia } from '@/lib/clinical/bioimpedance';
 import { friendComparisonFromAssessment, friendInterpretationLabel } from '@/lib/calculations/friend';
@@ -1082,11 +1082,19 @@ export function PatientDashboard({ paciente, avaliador, avaliacoes, pdfBaseUrl, 
   }
 
   const scoreForcaPreensao = scoreForcaPorDadosPreensao((atual as any).forca, paciente.sexo, calcIdade(paciente.data_nascimento));
+  const gorduraAtual = resolverPercentualGordura(atual, atual.antropometria, (atual as any).bioimpedancia);
+  const composicaoFallback = scoreComposicaoCorporal({
+    pctGordura: gorduraAtual.valor,
+    imc: imcParaComposicao(atual.antropometria, (atual as any).bioimpedancia),
+    sexo: paciente.sexo,
+  });
   const sc = {
     ...(atual.scores ?? {}),
+    composicao_corporal: atual.scores?.composicao_corporal ?? composicaoFallback,
     forca: (atual.scores?.forca && atual.scores.forca > 0) ? atual.scores.forca : scoreForcaPreensao,
   };
-  if (scoreForcaPreensao != null && (!atual.scores?.forca || atual.scores.forca <= 0)) {
+  if ((scoreForcaPreensao != null && (!atual.scores?.forca || atual.scores.forca <= 0))
+    || (atual.scores?.composicao_corporal == null && composicaoFallback != null)) {
     sc.global = scoreGlobal({
       postura: sc.postura ?? null,
       composicao_corporal: sc.composicao_corporal ?? null,
@@ -1096,7 +1104,6 @@ export function PatientDashboard({ paciente, avaliador, avaliacoes, pdfBaseUrl, 
     });
   }
   const ant = (d: string) => anterior?.scores?.[d] ?? null;
-  const gorduraAtual = resolverPercentualGordura(atual as any, atual.antropometria, (atual as any).bioimpedancia);
   const gorduraAnterior = anterior ? resolverPercentualGordura(anterior as any, anterior.antropometria, (anterior as any).bioimpedancia) : null;
   const pctG = gorduraAtual.valor;
   const peso   = atual.antropometria?.peso ?? (atual as any).bioimpedancia?.peso_kg;
@@ -1610,7 +1617,7 @@ export function PatientDashboard({ paciente, avaliador, avaliacoes, pdfBaseUrl, 
             {flex && (
               <div style={{ order: 60, background: 'white', borderRadius: 16, padding: '24px 28px', color: '#0f172a', border:'1px solid #e2e8f0' }}>
                 <div style={{ display:'flex',alignItems:'center',gap:8,fontSize: 18, fontWeight: 700, color:'#0f172a', marginBottom: 4 }}><span>Flexibilidade</span> <AnaliseInfoTooltip texto={textoAnaliseClinica(atual.analises_ia?.flexibilidade)} /><ModuleScoreBadge score={sc.flexibilidade}/></div>
-                <div style={{ fontSize: 12, color:'#94a3b8', marginBottom: 16 }}>Banco de Wells - cadeia posterior (isquiotibiais, eretores da coluna e tríceps sural)</div>
+                <div style={{ fontSize: 12, color:'#94a3b8', marginBottom: 16 }}>Banco de Wells e Lunge Test bilateral para mobilidade do tornozelo</div>
                 <div style={{display:'flex',alignItems:'center',gap:24,flexWrap:'wrap'}}>
                   <div style={{textAlign:'center',flexShrink:0,paddingRight:18,borderRight:'1px solid #f1f5f9'}}>
                     <div style={{fontSize:44,fontWeight:600,color:corFlex,lineHeight:1}}>{flex.melhor_resultado ?? '-'}</div>
@@ -1627,6 +1634,19 @@ export function PatientDashboard({ paciente, avaliador, avaliacoes, pdfBaseUrl, 
                     </div>
                   )}
                 </div>
+                {(flex.lunge_dir_graus != null || flex.lunge_esq_graus != null || flex.lunge_dir_cm != null || flex.lunge_esq_cm != null) && (
+                  <div style={{marginTop:16,paddingTop:14,borderTop:'1px solid #e2e8f0'}}>
+                    <div style={{fontSize:12,fontWeight:700,color:'#334155',marginBottom:10}}>Lunge Test</div>
+                    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,150px),1fr))',gap:10}}>
+                      <MetricLine label={`Ângulo direito · ${flex.lunge_dir_classificacao ?? '—'}`} value={flex.lunge_dir_graus} unit="°" />
+                      <MetricLine label={`Ângulo esquerdo · ${flex.lunge_esq_classificacao ?? '—'}`} value={flex.lunge_esq_graus} unit="°" />
+                      <MetricLine label="Diferença angular" value={flex.lunge_diferenca_graus} unit="°" />
+                      <MetricLine label="Assimetria angular" value={flex.lunge_assimetria_pct} unit="%" />
+                      {flex.lunge_dir_cm != null && <MetricLine label="Hálux-parede direito" value={flex.lunge_dir_cm} unit="cm" />}
+                      {flex.lunge_esq_cm != null && <MetricLine label="Hálux-parede esquerdo" value={flex.lunge_esq_cm} unit="cm" />}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -2336,6 +2356,10 @@ export function PatientDashboard({ paciente, avaliador, avaliacoes, pdfBaseUrl, 
           { lbl: 'Sentar e Levantar 30s', val: rml.idoso_sl_reps, unit:'reps', cls: rml.idoso_sl_classificacao },
           { lbl: 'Arm Curl Test 30s',     val: rml.idoso_armcurl_reps, unit:'reps', cls: rml.idoso_armcurl_classificacao },
         ];
+        testes.push(
+          { lbl: 'Heel-Rise direito', val: rml.heel_raise_dir_reps, unit:'reps', cls: rml.heel_raise_dir_classificacao },
+          { lbl: 'Heel-Rise esquerdo', val: rml.heel_raise_esq_reps, unit:'reps', cls: rml.heel_raise_esq_classificacao },
+        );
 
         const ativos = testes.filter(t => t.val != null);
         const analiseRml = textoAnaliseClinica(atual.analises_ia?.rml);

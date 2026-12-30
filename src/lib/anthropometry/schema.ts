@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MEASUREMENTS, METHODS, type MeasurementId } from './catalog';
+import { EXTRA_FAT_METHODS } from './fat-options';
 
 export const nullableNumberSchema = z.preprocess(value => {
   if (typeof value !== 'string') return value;
@@ -15,11 +16,22 @@ const readingSchema = z.object({
   notApplicableReason: z.string().max(4000).default(''),
 }).strict();
 const shape = Object.fromEntries(MEASUREMENTS.map(m => [m.id,readingSchema.default({})])) as Record<MeasurementId,z.ZodDefault<typeof readingSchema>>;
+export const FAT_METHODS = ['siri1961', 'petroski1995', 'jackson1980', ...EXTRA_FAT_METHODS] as const;
+const supplementalFold = nullableNumberSchema.refine(v => v === null || v > 0, 'A dobra deve ser positiva').default(null);
 export const anthropometrySchema = z.object({
   version: z.literal(2),
   measurements: z.object(shape).strict().default({}),
+  fatProtocolFolds: z.object({
+    petroskiSuprailiac: supplementalFold,
+    jacksonSuprailiac: supplementalFold,
+    jacksonChest: supplementalFold,
+    jacksonAbdomen: supplementalFold,
+    jacksonThigh: supplementalFold,
+  }).strict().optional(),
   methods: z.array(z.string().refine(id => METHODS.some(m => m.id === id), 'Metodo desconhecido')).transform(ids => {
     const selected = new Set(ids);
+    const official = FAT_METHODS.find(id => selected.has(id));
+    for (const method of FAT_METHODS) if (method !== official) selected.delete(method);
     if (selected.has('siri1961')) selected.add('durninWomersley1974');
     return [...selected];
   }).default([]),
@@ -42,4 +54,8 @@ export const anthropometrySchema = z.object({
 }).strict();
 export type AnthropometryInput = z.output<typeof anthropometrySchema>;
 export type MeasurementInput = AnthropometryInput['measurements'][MeasurementId];
-export function newAnthropometry(): AnthropometryInput { return anthropometrySchema.parse({version:2}); }
+export const DEFAULT_ANTHROPOMETRY_METHODS = ['direct', 'indices', 'phantom', 'heathCarter'] as const;
+
+export function newAnthropometry(): AnthropometryInput {
+  return anthropometrySchema.parse({version:2, methods:[...DEFAULT_ANTHROPOMETRY_METHODS]});
+}

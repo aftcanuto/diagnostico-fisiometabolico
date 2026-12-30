@@ -7,6 +7,7 @@ import { calcIdade } from '@/lib/calculations/antropometria';
 import { launchPdfBrowser } from '@/lib/pdf/browser';
 import { prepararPaginacaoLaudo } from '@/lib/pdf/pagination';
 import { hidratarImagensBiomecanicaParaPdf } from '@/lib/pdf/images';
+import { activityProfileFromAnamnesis } from '@/lib/pdf/activity-profile';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -60,7 +61,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'avaliacao ainda nao liberada' }, { status: 403 });
   }
 
-  const [sinais_vitais, posturografia, termografia, jump_test, bioimpedancia, antropometria, forca, flexibilidade, rml, cardio, biomecanica, planoAlimentar, scoresRow, avaliadorToken, avaliadorAvaliacao, clinica, analises] = await Promise.all([
+  const [sinais_vitais, posturografia, termografia, jump_test, bioimpedancia, antropometria, forca, flexibilidade, rml, cardio, biomecanica, planoAlimentar, anamnese, scoresRow, avaliadorToken, avaliadorAvaliacao, clinica, analises] = await Promise.all([
     supabase.from('sinais_vitais').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle(),
     supabase.from('posturografia').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle(),
     supabase.from('termografia').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle(),
@@ -73,6 +74,7 @@ export async function GET(req: NextRequest) {
     supabase.from('cardiorrespiratorio').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle(),
     supabase.from('biomecanica_corrida').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle(),
     supabase.from('plano_alimentar_avaliacoes').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle(),
+    supabase.from('anamnese').select('respostas').eq('avaliacao_id', avaliacaoId).maybeSingle(),
     supabase.from('scores').select('*').eq('avaliacao_id', avaliacaoId).maybeSingle(),
     supabase.from('avaliadores').select('nome, crefito_crm, especialidade').eq('id', tok.avaliador_id).maybeSingle(),
     supabase.from('avaliadores').select('nome, crefito_crm, especialidade').eq('id', aval.avaliador_id).maybeSingle(),
@@ -106,7 +108,7 @@ export async function GET(req: NextRequest) {
       cpf: aval.pacientes.cpf ?? null,
     },
     avaliador: escolherAvaliador(avaliadorAvaliacao.data, avaliadorToken.data),
-    avaliacao: { data: aval.data, tipo: aval.tipo },
+    avaliacao: { data: aval.data, tipo: aval.tipo, perfil_atividade: activityProfileFromAnamnesis(anamnese.data) },
     modulos: aval.modulos_selecionados,
     dados: {
       sinais_vitais: sinais_vitais.data,

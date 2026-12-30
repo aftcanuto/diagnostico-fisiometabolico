@@ -4,7 +4,11 @@ import { anthropometryAnalysisUsable } from '@/lib/anthropometry-record';
 import { unstable_noStore as noStore } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/server';
 import { PortalPaciente } from '@/components/PortalPaciente';
-import { Activity } from 'lucide-react';
+const portalStyles = {
+  portalPage:'portalPage', topHeader:'topHeader', topHeaderInner:'topHeaderInner',
+  brandLogo:'brandLogo', topDivider:'topDivider', topEyebrow:'topEyebrow', topTitle:'topTitle',
+  clinicName:'clinicName', content:'content',
+} as const;
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -104,36 +108,20 @@ export default async function PortalPacientePage(props: { params: Promise<{ toke
   });
 
   return (
-    <div className="min-h-screen" style={{ background: '#f8fafc' }}>
-      {/* Header fixo simples */}
-      <header style={{
-        background: 'white', borderBottom: '1px solid #e2e8f0',
-        position: 'sticky', top: 0, zIndex: 10
-      }}>
-        <div style={{ maxWidth: 960, margin: '0 auto', padding: '0 24px',
-          height: 56, display: 'flex', alignItems: 'center', gap: 12 }}>
-          {clinica?.logo_url ? (
-            <img src={clinica.logo_url} alt="Logo da clinica" style={{ width: 32, height: 32, borderRadius: 8, objectFit: 'contain', background: 'white', border: '1px solid #e2e8f0' }} />
-          ) : (
-            <div style={{ width: 32, height: 32, borderRadius: 8, background: '#059669',
-              display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Activity size={16} color="white"/>
-            </div>
-          )}
+    <div className={portalStyles.portalPage}>
+      <header className={portalStyles.topHeader}>
+        <div className={portalStyles.topHeaderInner}>
+          <img className={portalStyles.brandLogo} src={clinica?.logo_url || '/assets/report-v5/logo.png'} alt={clinica?.nome ?? 'MedFit Saúde e Bem-estar'} />
+          <div className={portalStyles.topDivider}/>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', lineHeight: 1.2 }}>
-              Meu Diagnóstico Fisiometabólico
-            </div>
-            <div style={{ fontSize: 11, color: '#94a3b8' }}>Portal exclusivo do paciente</div>
+            <div className={portalStyles.topEyebrow}>Portal do paciente</div>
+            <div className={portalStyles.topTitle}>Relatório de avaliação fisiometabólica</div>
           </div>
-          <div style={{ marginLeft: 'auto', textAlign: 'right', fontSize: 13, fontWeight: 800, color: '#0f172a' }}>
-            {clinica?.nome ?? 'Diagnóstico Fisiometabólico'}
-          </div>
+          <div className={portalStyles.clinicName}>{clinica?.nome ?? 'MedFit Saúde e Bem-estar'}</div>
         </div>
       </header>
 
-      {/* Conteúdo */}
-      <main style={{ maxWidth: 960, margin: '0 auto', padding: '32px 24px' }}>
+      <main className={portalStyles.content}>
         <PortalPaciente
           paciente={paciente}
           avaliador={avaliador ? { nome: avaliador.nome, conselho: avaliador.crefito_crm, especialidade: avaliador.especialidade } : null}

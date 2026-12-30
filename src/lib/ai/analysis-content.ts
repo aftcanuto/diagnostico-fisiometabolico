@@ -1,4 +1,5 @@
 const TEXT_FIELDS = [
+  'texto',
   'resumo_clinico',
   'relatorio_global',
   'resumo_executivo',

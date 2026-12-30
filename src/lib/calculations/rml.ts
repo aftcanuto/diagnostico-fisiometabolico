@@ -137,6 +137,49 @@ export interface RMLInput {
   // idoso
   idoso_sl_reps?: number;
   idoso_armcurl_reps?: number;
+  heel_raise_dir_reps?: number;
+  heel_raise_esq_reps?: number;
+}
+
+export type ClassificacaoHeelRaise = 'Abaixo do intervalo de referência' | 'Dentro do intervalo de referência' | 'Acima do intervalo de referência';
+type HeelReference = { mediana: number; minimo: number; maximo: number };
+
+const HEEL_RAISE = {
+  M: {
+    20:{D:[37.5,16.7,55.3],E:[37.4,15.8,51.1]},30:{D:[33.0,13.7,50.4],E:[32.7,12.7,47.5]},
+    40:{D:[28.5,10.6,45.6],E:[28.1,9.6,43.9]},50:{D:[24.0,7.6,40.7],E:[23.5,6.5,40.4]},
+    60:{D:[19.5,4.5,35.9],E:[18.8,3.4,36.8]},70:{D:[14.9,1.5,31.0],E:[14.2,0.3,33.2]},
+    80:{D:[10.4,0,26.2],E:[9.6,0,26.6]},
+  },
+  F: {
+    20:{D:[30.7,13.6,49.4],E:[29.6,13.2,47.2]},30:{D:[28.0,11.1,46.0],E:[26.8,10.6,44.2]},
+    40:{D:[25.3,8.6,42.5],E:[24.0,8.0,41.2]},50:{D:[22.6,6.4,39.1],E:[21.3,5.5,38.3]},
+    60:{D:[19.9,3.5,35.7],E:[18.5,2.9,35.3]},70:{D:[17.2,1.0,32.2],E:[15.7,0.3,32.3]},
+    80:{D:[14.5,0,28.8],E:[12.9,0,29.4]},
+  },
+} as const;
+
+export function referenciaHeelRaise(sexo: 'M' | 'F', idade: number, lado: 'D' | 'E'): HeelReference {
+  const idadeLimitada = Math.max(20, Math.min(80, idade));
+  const inferior = Math.floor(idadeLimitada / 10) * 10 as 20|30|40|50|60|70|80;
+  const superior = Math.min(80, inferior + 10) as 20|30|40|50|60|70|80;
+  const inicio = HEEL_RAISE[sexo][inferior][lado];
+  const fim = HEEL_RAISE[sexo][superior][lado];
+  const proporcao = superior === inferior ? 0 : (idadeLimitada - inferior) / (superior - inferior);
+  const interpola = (a: number, b: number) => Math.round((a + (b - a) * proporcao) * 10) / 10;
+  return { mediana: interpola(inicio[0], fim[0]), minimo: interpola(inicio[1], fim[1]), maximo: interpola(inicio[2], fim[2]) };
+}
+
+export function classificarHeelRaise(repeticoes: number | null, referencia: HeelReference): ClassificacaoHeelRaise | null {
+  if (repeticoes == null || !Number.isFinite(repeticoes)) return null;
+  if (repeticoes < referencia.minimo) return 'Abaixo do intervalo de referência';
+  if (repeticoes > referencia.maximo) return 'Acima do intervalo de referência';
+  return 'Dentro do intervalo de referência';
+}
+
+export function assimetriaHeelRaise(direito: number | null, esquerdo: number | null): number | null {
+  if (direito == null || esquerdo == null || Math.max(direito, esquerdo) <= 0) return null;
+  return Math.round((Math.abs(direito - esquerdo) / Math.max(direito, esquerdo)) * 1000) / 10;
 }
 
 export interface RMLResult {
@@ -275,5 +318,10 @@ export const PROTOCOLOS_RML = {
     nome: 'Arm Curl Test em 30 segundos',
     descricao: 'Sentado em cadeira, halter de 5 lb (♀) ou 8 lb (♂), realizar flexões de cotovelo completas em 30 segundos. Contar total de repetições.',
     fonte: 'Rikli & Jones, Senior Fitness Test (2013)',
+  },
+  heel_raise_unipodal: {
+    nome: 'Single-Leg Heel-Rise Test — elevação unipodal do calcanhar',
+    descricao: 'Em apoio unipodal, realizar elevações máximas e ritmadas do calcanhar até a fadiga ou perda do padrão. Registrar separadamente o total válido de cada lado. Manter o mesmo apoio, cadência e amplitude nos dois lados.',
+    fonte: 'Hébert-Losier et al., Physiotherapy (2017)',
   },
 };

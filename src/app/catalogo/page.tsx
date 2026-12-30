@@ -5,11 +5,11 @@ import CatalogoPageComClinica from './[clinicaId]/page';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-export default async function CatalogoPage() {
+export default async function CatalogoPage(props: { searchParams: Promise<{ vista?: string; categoria?: string }> }) {
   const clinicaId = await resolverClinicaDoCatalogo();
   if (!clinicaId) notFound();
 
-  return <CatalogoPageComClinica params={Promise.resolve({ clinicaId })} />;
+  return <CatalogoPageComClinica params={Promise.resolve({ clinicaId })} searchParams={props.searchParams} />;
 }
 
 async function resolverClinicaDoCatalogo() {

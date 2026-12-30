@@ -1,0 +1,205 @@
+.portalPage {
+  min-height: 100vh;
+  background:
+    linear-gradient(180deg, #f0eae0 0, #f7f4ee 210px, #fbfaf7 520px);
+  color: #1f2a26;
+}
+
+.portalPage .topHeader {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(251, 248, 243, 0.94);
+  border-bottom: 1px solid #d9d1c4;
+  backdrop-filter: blur(14px);
+}
+
+.portalPage .topHeaderInner {
+  width: min(1120px, calc(100% - 40px));
+  min-height: 68px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.portalPage .brandLogo {
+  width: 150px;
+  height: 44px;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.portalPage .topDivider { width: 1px; height: 34px; background: #d9d1c4; }
+.portalPage .topEyebrow { color: #14724f; font-size: 10px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.portalPage .topTitle { color: #1f2a26; font-family: Georgia, 'Times New Roman', serif; font-size: 17px; font-weight: 700; line-height: 1.15; }
+.portalPage .clinicName { margin-left: auto; color: #5e6b66; font-size: 12px; font-weight: 600; text-align: right; }
+.portalPage .content { width: min(1120px, calc(100% - 40px)); margin: 0 auto; padding: 30px 0 48px; }
+
+.portalRoot {
+  --portal-bg: #f0eae0;
+  --portal-field: #fbf8f3;
+  --portal-line: #d9d1c4;
+  --portal-ink: #1f2a26;
+  --portal-muted: #5e6b66;
+  --portal-green: #1d9e75;
+  --portal-green-ink: #14724f;
+  --portal-green-soft: #e1f0e8;
+  --portal-gold: #c79a3b;
+  max-width: 1120px !important;
+  color: var(--portal-ink);
+}
+
+.portalRoot .patientHero {
+  position: relative;
+  overflow: hidden;
+  background: #fff !important;
+  color: var(--portal-ink) !important;
+  border: 1px solid var(--portal-line);
+  border-radius: 8px !important;
+  padding: 28px 32px !important;
+  box-shadow: 0 18px 50px rgba(42, 53, 48, .08);
+}
+
+.portalRoot .patientHero::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: linear-gradient(180deg, var(--portal-green) 0 72%, var(--portal-gold) 72% 82%, var(--portal-green) 82%);
+}
+
+.portalRoot .patientHero::after {
+  content: 'AVALIAÇÃO FISIOMETABÓLICA';
+  position: absolute;
+  right: 28px;
+  bottom: 18px;
+  color: #e7ebe8;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(20px, 3vw, 34px);
+  letter-spacing: .03em;
+  pointer-events: none;
+}
+
+.portalRoot .patientHero h1 { position: relative; z-index: 1; color: var(--portal-green-ink) !important; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(24px, 4vw, 38px) !important; }
+.portalRoot .patientHero p, .portalRoot .patientHero span { position: relative; z-index: 1; color: var(--portal-muted) !important; }
+.portalRoot .patientHero select { position: relative; z-index: 2; background: var(--portal-field) !important; border-color: var(--portal-line) !important; color: var(--portal-ink) !important; }
+.portalRoot .patientAvatar { background: var(--portal-green-soft) !important; border: 1px solid #bfe3d2 !important; color: var(--portal-green-ink) !important; }
+.portalRoot .patientMeta { border-top-color: var(--portal-line) !important; color: var(--portal-muted) !important; }
+
+.portalRoot .chapterNav {
+  position: sticky;
+  top: 69px;
+  z-index: 30;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin: 14px 0 28px;
+  padding: 7px;
+  background: rgba(251, 248, 243, .95);
+  border: 1px solid var(--portal-line);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(42, 53, 48, .07);
+  scrollbar-width: thin;
+}
+
+.portalRoot .chapterNav a {
+  flex: 0 0 auto;
+  padding: 8px 11px;
+  border-radius: 5px;
+  color: var(--portal-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.portalRoot .chapterNav a:hover, .portalRoot .chapterNav a:focus-visible { background: var(--portal-green-soft); color: var(--portal-green-ink); outline: none; }
+
+.portalRoot .section {
+  scroll-margin-top: 126px;
+  margin-bottom: 34px !important;
+  padding-top: 4px;
+}
+
+.portalRoot .sectionHeader {
+  align-items: center !important;
+  margin-bottom: 14px !important;
+  padding: 13px 0 11px;
+  border-bottom: 2px solid var(--portal-green);
+}
+
+.portalRoot .sectionHeader::before {
+  content: '';
+  width: 4px;
+  height: 28px;
+  background: var(--portal-gold);
+  border-radius: 2px;
+  flex: 0 0 auto;
+}
+
+.portalRoot .sectionHeader h2 {
+  color: var(--portal-green-ink) !important;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(20px, 2.4vw, 27px) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0;
+}
+.portalRoot .sectionHeader p { color: var(--portal-muted) !important; font-size: 12px !important; }
+
+.portalRoot .card {
+  background: rgba(255,255,255,.94) !important;
+  border-color: var(--portal-line) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 10px 30px rgba(42, 53, 48, .055);
+}
+
+.portalRoot .metric, .portalRoot .metricHorizontal {
+  background: var(--portal-field) !important;
+  border-color: #e5ded3 !important;
+  border-radius: 6px !important;
+}
+.portalRoot .metric > div:first-child, .portalRoot .metricHorizontal > div:first-child { color: var(--portal-green-ink) !important; }
+
+.portalRoot .analysis {
+  background: var(--portal-green-soft) !important;
+  border: 0 !important;
+  border-left: 4px solid var(--portal-green) !important;
+  border-radius: 6px !important;
+  padding: 18px 20px !important;
+}
+.portalRoot .analysis p { color: #304039 !important; font-size: 14px !important; line-height: 1.72 !important; }
+
+.portalRoot .scorePanel {
+  background: #fff !important;
+  border-color: var(--portal-line) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 18px 50px rgba(42,53,48,.08) !important;
+}
+
+.portalRoot .footerCard { border-radius: 8px !important; background: #164b3d !important; }
+
+@media (max-width: 720px) {
+  .portalPage .topHeaderInner, .portalPage .content { width: min(100% - 24px, 1120px); }
+  .portalPage .topHeaderInner { min-height: 60px; gap: 10px; }
+  .portalPage .brandLogo { width: 112px; height: 35px; }
+  .portalPage .topDivider, .portalPage .topEyebrow, .portalPage .clinicName { display: none; }
+  .portalPage .topTitle { font-size: 13px; }
+  .portalPage .content { padding-top: 16px; }
+  .portalRoot .patientHero { padding: 22px 18px 24px !important; }
+  .portalRoot .patientHero::after { display: none; }
+  .portalRoot .patientHero h1 { font-size: 25px !important; }
+  .portalRoot .chapterNav { top: 61px; margin-bottom: 22px; }
+  .portalRoot .section { scroll-margin-top: 116px; margin-bottom: 28px !important; }
+  .portalRoot .sectionHeader h2 { font-size: 21px !important; }
+  .portalRoot .card { padding: 16px !important; }
+  .portalRoot .analysis { padding: 15px 16px !important; }
+  .portalRoot .analysis p { font-size: 13px !important; text-align: left !important; }
+  .portalRoot table {
+    display: block;
+    width: 100% !important;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+}
