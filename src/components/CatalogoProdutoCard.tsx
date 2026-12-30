@@ -2,6 +2,7 @@ import { Check, ChevronRight, Clock, MessageCircle, Package, Share2 } from 'luci
 import { CatalogoAgendamentoButton } from '@/components/CatalogoAgendamentoButton';
 import { CatalogoImagemEnquadrada } from '@/components/CatalogoImagemEnquadrada';
 import { CatalogoCardInterativo } from '@/components/CatalogoCardInterativo';
+import { CatalogoFotoMiniatura } from '@/components/CatalogoFotoMiniatura';
 
 type Produto = {
   id: string;
@@ -52,14 +53,15 @@ export function CatalogoProdutoCard({ produto, clinicaId, telefone, site, email,
   const contatoHref = hrefProduto(produto, telefone, site, email);
   const rotulo = produto.selo || (produto.tipo_comercial === 'combo' ? 'Combo' : produto.destaque ? 'Destaque' : null);
   const duracao = formatarDuracao(produto.duracao_minutos);
-  const posicao = `${limitar(produto.imagem_posicao_x)}% ${limitar(produto.imagem_posicao_y)}%`;
 
   const face = (
     <div className="flex h-[7.5rem] overflow-hidden rounded-lg border border-[#D9E0DA] bg-white shadow-[0_6px_18px_rgba(25,58,47,0.07)] transition-[transform,box-shadow,border-color] duration-300 group-hover/card:border-[#9FC8B8] group-hover/card:shadow-[0_16px_36px_rgba(25,58,47,0.14)] md:h-[21rem] md:flex-col md:group-hover/card:-translate-y-1 motion-reduce:transform-none">
       <div className="relative w-[6.75rem] shrink-0 overflow-hidden bg-[#EEF1ED] md:aspect-[16/9] md:w-full md:border-b md:border-[#E4E9E5]">
         {produto.imagem_url ? (
           <>
-            <img src={produto.imagem_url} alt="" className="absolute inset-0 h-full w-full object-cover md:hidden" style={{ objectPosition: posicao }} loading="lazy" />
+            <div className="absolute inset-0 overflow-hidden md:hidden">
+              <CatalogoFotoMiniatura src={produto.imagem_url} posicaoX={produto.imagem_posicao_x} posicaoY={produto.imagem_posicao_y} zoom={produto.imagem_zoom} />
+            </div>
             <div className="absolute inset-0 hidden md:block">
               <CatalogoImagemEnquadrada
                 key={produto.imagem_url}
@@ -177,10 +179,6 @@ function formatarDuracao(minutos?: number | null) {
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 
-function limitar(valor?: number | null) {
-  const n = Number(valor);
-  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 50;
-}
 
 function ListaRotulos({ titulo, itens }: { titulo: string; itens: string[] }) {
   return (

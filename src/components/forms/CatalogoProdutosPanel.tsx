@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { Card, CardBody, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Field, Input, Textarea } from '@/components/ui/Input';
 import { ArrowLeft, ImageIcon, Package, Plus, RotateCcw, Save, Trash2, Upload } from 'lucide-react';
 import { CatalogoImagemEnquadrada } from '@/components/CatalogoImagemEnquadrada';
+import { CatalogoFotoMiniatura } from '@/components/CatalogoFotoMiniatura';
 
 const VAZIO = {
   nome: '',
@@ -405,15 +406,46 @@ export function CatalogoProdutosPanel({ clinicaId, catalogoHref }: { clinicaId: 
               <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
                 {selecionado.imagem_url ? (
                   <div className="space-y-4">
-                    <div className="relative aspect-[16/9] overflow-hidden rounded-lg border border-slate-200 bg-[#EEF1ED]">
-                      <CatalogoImagemEnquadrada
-                        key={selecionado.imagem_url}
-                        src={selecionado.imagem_url}
-                        alt="Prévia do enquadramento da imagem do produto"
-                        posicaoX={selecionado.imagem_posicao_x}
-                        posicaoY={selecionado.imagem_posicao_y}
-                        zoom={selecionado.imagem_zoom}
-                      />
+                    <p className="text-xs text-slate-500">Arraste a foto para escolher a área que aparece. O zoom aproxima ou afasta. As duas prévias mostram como fica no computador (Vitrine, janela de detalhes e site) e no celular.</p>
+                    <div className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+                      <div>
+                        <div className="mb-1 text-[11px] font-semibold uppercase text-slate-500">Computador e site</div>
+                        <AreaArrastavel
+                          className="relative aspect-[16/9] overflow-hidden rounded-lg border border-slate-200 bg-[#EEF1ED]"
+                          onMover={(dx, dy) => setSelecionado((s: any) => ({
+                            ...s,
+                            imagem_posicao_x: limitarPercentual(limitarPercentual(s.imagem_posicao_x) - dx),
+                            imagem_posicao_y: limitarPercentual(limitarPercentual(s.imagem_posicao_y) - dy),
+                          }))}
+                        >
+                          <CatalogoImagemEnquadrada
+                            key={selecionado.imagem_url}
+                            src={selecionado.imagem_url}
+                            alt="Prévia do enquadramento da imagem do produto"
+                            posicaoX={selecionado.imagem_posicao_x}
+                            posicaoY={selecionado.imagem_posicao_y}
+                            zoom={selecionado.imagem_zoom}
+                          />
+                        </AreaArrastavel>
+                      </div>
+                      <div>
+                        <div className="mb-1 text-[11px] font-semibold uppercase text-slate-500">Celular</div>
+                        <AreaArrastavel
+                          className="relative h-[120px] w-[108px] overflow-hidden rounded-lg border border-slate-200 bg-[#EEF1ED]"
+                          onMover={(dx, dy) => setSelecionado((s: any) => ({
+                            ...s,
+                            imagem_posicao_x: limitarPercentual(limitarPercentual(s.imagem_posicao_x) - dx),
+                            imagem_posicao_y: limitarPercentual(limitarPercentual(s.imagem_posicao_y) - dy),
+                          }))}
+                        >
+                          <CatalogoFotoMiniatura
+                            src={selecionado.imagem_url}
+                            posicaoX={selecionado.imagem_posicao_x}
+                            posicaoY={selecionado.imagem_posicao_y}
+                            zoom={selecionado.imagem_zoom}
+                          />
+                        </AreaArrastavel>
+                      </div>
                     </div>
                     <div className="space-y-2">
                       <Input value={selecionado.imagem_url ?? ''} onChange={e => setSelecionado((s: any) => ({ ...s, imagem_url: e.target.value }))} />
@@ -672,4 +704,30 @@ function dataValida(data: string) {
 function formatarDataAgenda(data: string) {
   const [ano, mes, dia] = data.split('-');
   return `${dia}/${mes}/${ano}`;
+}
+
+function AreaArrastavel({ className, onMover, children }: { className: string; onMover: (dx: number, dy: number) => void; children: ReactNode }) {
+  const ultimo = useRef<{ x: number; y: number } | null>(null);
+  const caixa = useRef<HTMLDivElement>(null);
+  return (
+    <div
+      ref={caixa}
+      className={`${className} cursor-grab touch-none select-none active:cursor-grabbing`}
+      title="Arraste para ajustar a área da foto"
+      onPointerDown={e => { ultimo.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId); }}
+      onPointerMove={e => {
+        if (!ultimo.current || !caixa.current) return;
+        const r = caixa.current.getBoundingClientRect();
+        const dx = ((e.clientX - ultimo.current.x) / r.width) * 150;
+        const dy = ((e.clientY - ultimo.current.y) / r.height) * 150;
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+        ultimo.current = { x: e.clientX, y: e.clientY };
+        onMover(dx, dy);
+      }}
+      onPointerUp={() => { ultimo.current = null; }}
+      onPointerCancel={() => { ultimo.current = null; }}
+    >
+      {children}
+    </div>
+  );
 }
